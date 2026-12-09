@@ -1,0 +1,661 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>瞬流Pro</title>
+<style>
+:root{
+  --bg:#e9edf1; --panel:#f7f9fb; --ink:#1c2733; --muted:#5d6b7a; --line:#cbd4dd;
+  --accent:#0b6e8a; --accent-ink:#fff; --warn:#a85a05; --ok:#1f7a4d;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
+  font:14px/1.55 "Segoe UI Variable Text","Microsoft YaHei UI","Segoe UI",system-ui,sans-serif}
+button,input,select{font:inherit;color:inherit}
+button{border:1px solid var(--line);background:var(--panel);padding:6px 14px;border-radius:6px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+button.danger{border-color:var(--warn);color:var(--warn)}
+input,select{border:1px solid var(--line);background:#fff;border-radius:6px;padding:6px 10px}
+[hidden]{display:none!important}
+
+#home{max-width:1240px;margin:0 auto;padding:22px 24px 32px;display:flex;flex-direction:column;gap:18px}
+#home h1{margin:0;-webkit-app-region:drag;font-size:22px;font-weight:650;letter-spacing:.01em;display:flex;align-items:center;gap:10px}
+#home h1 small{font-size:13px;font-weight:400;color:var(--muted);margin-left:4px;flex:1}
+#home h1 button{flex:0 0 auto;width:108px;height:36px;padding:0;font-size:14px;display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:8px}   /* 顶栏两个按钮固定同一尺寸，内容居中 */
+#home h1 button svg{width:16px;height:16px;display:block;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+h2{margin:0 0 10px;font-size:15px;font-weight:650}
+.col{display:flex;flex-direction:column;gap:22px}
+.sec{border-top:2px solid var(--ink);padding-top:12px}
+.row{display:flex;align-items:center;gap:10px;margin:8px 0}
+.row label{flex:0 0 76px;color:var(--muted)}
+.row select,.row input[type=text]{flex:1;min-width:0}
+.qrwrap{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin-top:10px}
+#qr{display:block;background:#fff;border:1px solid var(--line);border-radius:8px;image-rendering:pixelated}
+.muted{color:var(--muted)}
+#status{min-height:22px;color:var(--accent)}
+#status.err{color:var(--warn)}
+.peer{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.peer .nm{flex:1;min-width:0}
+.peer .nm b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.peer .nm .muted{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}   /* 设备介绍只走一行横向排，卡片窄时省略号收尾，别再被五个按钮挤成一字一行的竖条（用户报） */
+.empty{padding:14px 0;color:var(--muted)}
+
+#viewer{position:fixed;inset:0;background:#000;cursor:default;user-select:none}
+#viewer.idle{cursor:none}
+#cv{width:100%;height:100%;display:block;touch-action:none}   /* 触摸屏：不让浏览器把手指当成页面滑动 */
+#bar{position:absolute;left:50%;top:14px;transform:translateX(-50%);display:flex;gap:6px;padding:6px;
+  background:rgba(20,26,33,.82);border-radius:10px;transition:opacity .2s}
+#bar{touch-action:none}
+#bar.drag{cursor:grabbing;box-shadow:0 6px 22px rgba(0,0,0,.55);opacity:.92}
+#bar button{background:transparent;border-color:transparent;color:#e8eef3;padding:6px 12px;font-size:13px;line-height:18px}   /* 工具栏里所有按钮同一尺寸 */
+#bar button:hover{background:rgba(255,255,255,.12)}
+#bar button.on{background:var(--accent);color:#fff}
+#viewer.idle #bar{opacity:0;pointer-events:none}
+#bar{flex-wrap:wrap;justify-content:center;max-width:94vw}
+#ctlTools{display:contents}
+#barHide{color:#ffc66d !important}
+/* 隐藏：整条工具栏消失，只在原处留一小块透明区域（长按它会出现「显示」） */
+#bar.hid{background:transparent;box-shadow:none;min-width:48px;min-height:40px;padding:0}
+#bar.hid > *:not(#barHide){display:none}
+#kbd{position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;border:0;padding:0;resize:none;pointer-events:none}
+#toast{position:fixed;z-index:3000;left:50%;bottom:48px;transform:translateX(-50%);max-width:80vw;padding:8px 16px;border-radius:8px;
+  background:rgba(20,26,33,.9);color:#eef3f6;font-size:13px;pointer-events:none}
+#diag{position:absolute;left:12px;top:10px;padding:4px 10px;border-radius:6px;background:rgba(20,26,33,.85);color:#9fe8b5;font-size:12px;pointer-events:none}
+#stats{position:absolute;left:12px;bottom:10px;padding:4px 10px;border-radius:6px;background:rgba(20,26,33,.78);
+  color:#dfe8ee;font-size:12px;font-variant-numeric:tabular-nums}
+
+/* 电脑 ↔ 电脑：匹配码 */
+#codeShow{margin:8px 0}
+#codeText{font:600 28px/1.2 "Cascadia Mono",Consolas,"Microsoft YaHei UI",monospace;letter-spacing:.08em;color:var(--accent);user-select:all}
+#codeLeft{margin-top:2px;font-size:12.5px}
+#codeMsg{min-height:20px;margin-top:6px;font-size:13px;color:var(--ok)}
+#codeMsg.err{color:var(--warn)}
+#netMsg{min-height:20px;margin-top:6px;font-size:13px;color:var(--ok);overflow-wrap:anywhere}
+#netMsg.err{color:var(--warn)}
+.card{padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:0 2px 10px rgba(20,26,33,.07)}
+.card>h2{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:16px}
+.card>h2 .no{flex:none;width:22px;height:22px;border-radius:50%;background:var(--accent);color:#fff;font-size:12.5px;line-height:1;display:inline-flex;align-items:center;justify-content:center;padding:0;font-variant-numeric:tabular-nums;font-family:"Segoe UI",system-ui,sans-serif;font-weight:600}
+.card .sub{margin:0 0 10px;font-size:12.5px;color:var(--muted)}
+.card input[type=text]{width:100%;margin-top:2px}
+.card .row:last-of-type{margin-bottom:0}
+.card button.big{padding:9px 16px;font-size:14.5px;font-weight:600;width:100%}
+.ways{display:grid;grid-template-columns:1fr;gap:18px}
+.ways .card{display:flex;flex-direction:column}
+.ways .card .grow{flex:1}
+.hint{font-size:12px;color:var(--muted);line-height:1.5}
+.warnNote{margin-top:8px;padding:6px 10px;border-left:3px solid var(--warn);background:rgba(168,90,5,.08);color:var(--warn);font-size:12px;line-height:1.5}
+.me{display:flex;align-items:center;gap:12px}
+.qrBox{display:flex;gap:14px;align-items:center;margin-top:12px;padding-top:12px;border-top:1px dashed var(--line)}
+.qrBox #qr{flex:none;max-width:172px;height:auto}
+.qrBox .qrTx{display:flex;flex-direction:column;gap:8px;align-items:flex-start;font-size:12.5px;color:var(--muted)}
+.statusBar{display:flex;align-items:center;gap:12px;padding:10px 16px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.statusBar b{flex:none}
+.statusBar #status{flex:1;min-width:0;min-height:0}
+.statusBar .row{margin:0}
+.lcNet{display:flex;gap:8px;margin-top:8px}
+.lcNet button{flex:1}
+details.adv{margin:8px 0 0;color:var(--muted);font-size:12.5px}
+details.adv summary{cursor:pointer}
+details.adv input{width:100%;margin-top:6px}
+#fileSec .xhead{display:flex;align-items:center;justify-content:space-between;gap:12px}
+@media (max-width:1000px){.ways{grid-template-columns:1fr}}
+
+/* 文件互传 */
+#qualityHint{margin:-2px 0 8px 86px;padding:8px 10px;border-left:3px solid var(--warn);background:rgba(168,90,5,.08);color:var(--warn);font-size:12.5px;line-height:1.5}
+#recvRow{display:flex;align-items:center;gap:8px;margin:8px 0;flex-wrap:wrap}
+#recvDir{flex:1;min-width:0;overflow-wrap:anywhere;color:var(--muted)}
+.xf{padding:10px 0;border-bottom:1px solid var(--line)}
+.xtop{display:flex;gap:10px;align-items:baseline;justify-content:space-between}
+.xn{overflow-wrap:anywhere}
+.xd{white-space:nowrap;font-size:12px}
+.xp{width:100%;height:8px;margin:6px 0 2px;accent-color:var(--accent)}
+.xp.failed,.xp.cancelled{accent-color:var(--warn)}
+.xp.done{accent-color:var(--ok)}
+.xrow{display:flex;gap:10px;align-items:center;justify-content:space-between;font-size:12.5px;font-variant-numeric:tabular-nums}
+.xi.ok{color:var(--ok)}.xi.bad{color:var(--warn)}
+.xb button{padding:2px 10px;font-size:12px}
+#modal{position:fixed;inset:0;background:rgba(20,26,33,.45);display:flex;align-items:center;justify-content:center;z-index:9}
+#modal .box{width:min(420px,90vw);background:var(--panel);border-radius:10px;padding:20px 22px;box-shadow:0 12px 40px rgba(0,0,0,.28)}
+#modal h3{margin:0 0 6px;font-size:16px}
+#modal p{margin:0 0 12px;color:var(--muted);white-space:pre-line}
+#modal input{width:100%;margin-bottom:14px;font-size:18px;letter-spacing:.1em}
+#mb{display:flex;gap:8px;justify-content:flex-end}
+#mc{margin:0 0 12px}
+#mc .opt{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:11px 8px;border:0;border-radius:6px;background:transparent;cursor:pointer;color:var(--ink)}
+#mc .opt+.opt{border-top:1px solid var(--line);border-top-left-radius:0;border-top-right-radius:0}
+#mc .opt:hover{background:rgba(11,110,138,.08)}
+#mc .opt .oi{flex:0 0 30px;font-size:22px;text-align:center}
+#mc .opt .ot{flex:1;min-width:0}
+#mc .opt .ot b{display:block;font-size:14.5px;margin-bottom:2px}
+#mc .opt .ot span{display:block;font-size:12.5px;color:var(--muted);line-height:1.45}
+#mc .opt .oc{flex:0 0 auto;color:var(--muted);font-size:18px}
+@media (max-width:900px){.pairRow,.contentRow,.setRow{grid-template-columns:1fr}}
+
+/* 语音通话条（固定在窗口顶部，聊天 / 首页 / 投屏时都看得到） */
+#callBar{position:fixed;top:0;left:0;right:0;z-index:50;display:flex;align-items:center;gap:10px;padding:8px 16px;background:var(--ok);color:#fff;font-size:14px;box-shadow:0 2px 10px rgba(0,0,0,.25)}
+#callBar.ring{background:var(--accent)}#callBar.bad{background:var(--warn)}
+#callBar .tx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#callBar button{padding:4px 12px;font-size:13px;background:#fff;color:#222;border-color:#fff}
+#callBar button.hang{background:#d9381e;border-color:#d9381e;color:#fff}
+#chatScreen.on{border-color:var(--ok);color:var(--ok)}
+/* 视频通话悬浮窗（右下角，聊天 / 首页都看得到）：对方画面 + 我自己的小窗 + 画质 / 摄像头按钮 */
+#videoBox{position:fixed;left:16px;right:16px;top:52px;bottom:16px;background:#000;border-radius:10px;z-index:45;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.4)}
+#videoBox.mini{left:auto;width:min(480px,70vw);top:auto;aspect-ratio:4/3}
+#vidRemote{width:100%;height:100%;object-fit:contain;display:block}
+#vidSelf{position:absolute;right:8px;bottom:8px;width:22%;max-width:260px;border-radius:6px;border:1px solid #fff;background:#222;transform:scaleX(-1)}
+#vidHint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#9fb3c2;font-size:14px;pointer-events:none}
+#vidBtns{position:absolute;left:8px;bottom:8px;display:flex;gap:6px}
+#vidBtns button{padding:4px 10px;font-size:12px;background:rgba(0,0,0,.55);color:#fff;border-color:transparent}
+#vidBtns button.hang{background:#d9381e}
+#vidBtns .fo,#vidInfo{display:none}
+#vidInfo{position:absolute;left:12px;top:10px;padding:4px 10px;border-radius:6px;font-size:13px;background:rgba(0,0,0,.55);color:#fff;pointer-events:none}
+/* 视频通话真全屏（和安卓端一致）：窗口进入系统全屏，通话条 / 聊天界面收起，视频独占整个屏幕；静音 / 挂断 / 通话时长浮在画面上 */
+body.vfull #callBar{display:none}
+#callFull{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;align-items:center;color:#fff;background:linear-gradient(#2b2420,#0b0908);user-select:none}
+#callFull[hidden]{display:none}
+#callFull .cfMin{position:absolute;top:14px;left:16px;width:40px;height:40px;padding:0;border:0;background:transparent;color:#fff;cursor:pointer;opacity:.85}
+#callFull .cfMid{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;margin-bottom:60px;max-width:80%}
+#callFull .cfAv{width:112px;height:112px;border-radius:14px;background:#4a5a6a;display:flex;align-items:center;justify-content:center;font-size:44px;font-weight:700;overflow:hidden}
+#callFull .cfAv img{width:100%;height:100%;object-fit:cover;display:block}
+#callFull .cfName{margin-top:18px;font-size:26px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#callFull .cfSub{margin-top:6px;font-size:12px;opacity:.6}
+#callFull .cfSt{font-size:17px;opacity:.9;margin-bottom:36px}
+#callFull .cfBtns{display:flex;justify-content:center;gap:72px;margin-bottom:48px;min-height:100px}
+#callFull .cfB{display:flex;flex-direction:column;align-items:center;gap:10px;font-size:13px}
+#callFull .cfB[hidden]{display:none}
+#callFull .cfC{width:68px;height:68px;border-radius:50%;border:0;padding:0;background:#fff;color:#222;cursor:pointer;display:flex;align-items:center;justify-content:center}
+#callFull .cfC svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#callFull .cfC.off{background:rgba(255,255,255,.2);color:#fff}
+#callFull .cfC.red{background:#dd4b4b;color:#fff}#callFull .cfC.green{background:#2bb86a;color:#fff}
+#callFull .cfC.red svg,#callFull .cfC.green svg{fill:currentColor;stroke-width:1.2}
+#callFull.ended .cfBtns{opacity:.45;pointer-events:none}
+/* 视频通话接通后的全屏通话页：背景透明露出下面的视频画面（上下各一层黑色渐变），顶部 名字 + 时长，右上角 画质 / 全屏，底部同样是圆形按钮 */
+#callFull .cfTop,#callFull .cfChips{display:none}
+#callFull.vid{background:linear-gradient(rgba(0,0,0,.6),rgba(0,0,0,0) 22%,rgba(0,0,0,0) 68%,rgba(0,0,0,.7));pointer-events:none}
+#callFull.vid .cfMid,#callFull.vid .cfSt{display:none}
+#callFull.vid .cfBtns{margin-top:auto}
+#callFull.vid .cfMin,#callFull.vid .cfBtns,#callFull.vid .cfChips,#callFull.vid .cfChips button{pointer-events:auto}
+#callFull.vid .cfTop{display:flex;flex-direction:column;align-items:center;position:absolute;top:18px;left:80px;right:80px}
+#callFull .cfTn{font-size:17px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#callFull .cfTt{font-size:13px;opacity:.8;margin-top:2px}
+#callFull.vid .cfChips{display:flex;gap:8px;position:absolute;top:20px;right:16px}
+#callFull .cfChips button{padding:6px 14px;font-size:12.5px;border:0;border-radius:16px;background:rgba(0,0,0,.35);color:#fff;cursor:pointer}
+#callFull .cfChips button:hover{background:rgba(0,0,0,.55)}
+body.vcall #videoBox,body.vcall #videoBox.mini{left:0;right:0;top:0;bottom:0;width:auto;aspect-ratio:auto;border-radius:0;box-shadow:none;z-index:58}
+body.vcall #vidBtns,body.vcall #vidInfo{display:none}
+body.vcall #videoBox.idle{cursor:auto}
+body.vcall #vidSelf{right:16px;bottom:auto;top:68px;width:180px;max-width:26vw;border-radius:10px;border:1px solid rgba(255,255,255,.85)}
+body.vfull #videoBox,body.vfull #videoBox.mini{left:0;right:0;top:0;bottom:0;width:auto;aspect-ratio:auto;border-radius:0;box-shadow:none;z-index:100}
+body.vfull #vidBtns{left:12px;bottom:12px}
+body.vfull #vidBtns .fo{display:inline-block}
+body.vfull #vidSize{display:none}
+body.vfull #vidInfo{display:block}
+body.vfull #vidSelf{right:12px;bottom:12px}
+#vidBtns,#vidInfo{transition:opacity .25s}
+#videoBox.idle{cursor:none}
+#videoBox.idle #vidBtns,#videoBox.idle #vidInfo{opacity:0;pointer-events:none}
+#mb{flex-wrap:wrap}
+/* 安全聊天 */
+#openChat{margin-left:14px;vertical-align:middle;font-size:13px}
+#chatBadge,.badge{display:inline-block;min-width:18px;padding:0 5px;margin-left:6px;border-radius:9px;background:#d9381e;color:#fff;font-size:11px;line-height:18px;text-align:center}
+#openChat{position:relative}
+#chatBadge{position:absolute;top:-9px;right:-9px;margin-left:0}
+/* ── 安全聊天：配色 / 版式与安卓聊天页（ChatPage.kt 里的 CC 色板）对齐 ──
+   Claude 风格：Parchment 羊皮纸底 + Ivory 卡片 + 全暖灰；赤陶色只给发送键这类品牌时刻。 */
+#chat{
+  --cc-bg:#F5F4ED;--cc-card:#FAF9F5;--cc-sand:#E8E6DC;--cc-chip:#F0EEE6;--cc-ink:#141413;--cc-icon:#4D4C48;--cc-sub:#5E5D59;--cc-meta:#87867F;
+  --cc-border:#E8E6DC;--cc-ring:#D1CFC5;--cc-brand:#C96442;--cc-on-brand:#FAF9F5;--cc-bad:#B53333;--cc-dark:#30302E;
+  --cc-sans:"Segoe UI Variable Text","Microsoft YaHei UI","Segoe UI Emoji","Segoe UI",system-ui,sans-serif;
+  --cc-serif:"Noto Serif SC","Source Han Serif SC","Songti SC",Georgia,"Times New Roman","Segoe UI Emoji",SimSun,serif;
+  --bg:var(--cc-bg);--panel:var(--cc-card);--ink:var(--cc-ink);--muted:var(--cc-sub);--line:var(--cc-border);--accent:var(--cc-brand);--warn:var(--cc-bad);--ok:#1F7A4D;
+  position:fixed;inset:0;display:flex;background:var(--cc-bg);color:var(--cc-ink)}
+#chat button{border-color:var(--cc-border);background:var(--cc-card);color:var(--cc-icon)}
+#chat button:hover{border-color:var(--cc-ring)}
+#chat ::-webkit-scrollbar{width:8px;height:8px}
+#chat ::-webkit-scrollbar-track{background:transparent}
+#chat ::-webkit-scrollbar-thumb{background:var(--cc-ring);border-radius:4px;border:2px solid transparent;background-clip:padding-box}
+#chat ::selection{background:rgba(201,100,66,.25)}
+/* 圆形图标按钮（对应安卓 iconBtn：Sand 圆底 + 线条图标） */
+#chat .ib{flex:0 0 auto;width:36px;height:36px;padding:0;border:0;border-radius:50%;background:var(--cc-sand);color:var(--cc-icon);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+#chat .ib:hover:not(:disabled){background:#DFDCD0}
+#chat .ib:active:not(:disabled){background:#D5D2C6}
+#chat .ib:disabled{opacity:.4;cursor:default}
+#chat .ib svg{width:20px;height:20px;display:block;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+#chat .ib svg .fl{fill:currentColor;stroke:none}
+#chatScreen.on{color:#1F7A4D;background:#DCE8DC}
+#chatFull.on{color:#1F7A4D;background:#DCE8DC}
+/* 左侧设备列表 */
+#chatSide{flex:0 0 260px;display:flex;flex-direction:column;background:var(--cc-card);border-right:1px solid var(--cc-border)}
+#chatSide .chatHead{display:flex;align-items:center;gap:12px;padding:10px 12px}
+#chatSide .chatHead b{flex:1;font:500 18px/1.3 var(--cc-serif);color:var(--cc-ink)}
+#chatList{flex:1;overflow:auto;padding:2px 8px 8px}
+.ci{display:flex;align-items:center;gap:11px;padding:9px 10px;margin-bottom:2px;border-radius:14px;cursor:pointer}
+.ci:hover{background:var(--cc-chip)}.ci.on{background:var(--cc-sand)}
+#chat .pav{flex:0 0 40px;width:40px;height:40px;background:var(--cc-sand);color:var(--cc-icon)}
+.ci .dot{flex:0 0 9px;height:9px;border-radius:50%;background:#B4C0CA}.ci .dot.up{background:#6DB27A}
+.ci .nm{flex:1;min-width:0}.ci .nm b{display:block;font-weight:500;font-size:14.5px;color:var(--cc-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ci .nm span{display:block;font-size:12px;color:var(--cc-meta);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#chat .badge{background:var(--cc-brand);color:var(--cc-on-brand)}
+/* 顶栏：返回 / 头像 + 衬线名字 + 状态 / 通话 · 文件 · 更多（没有分隔线，和安卓一致） */
+#chatMain{flex:1;min-width:0;display:flex;flex-direction:column;position:relative;background:var(--cc-bg)}
+#chatBar{display:flex;align-items:center;gap:8px;padding:10px 14px;background:var(--cc-bg)}
+#chatBar .pav{flex:0 0 44px;width:44px;height:44px;margin:0 0 0 2px}
+#chatBar .tt{flex:1;min-width:0;margin:0 4px 0 3px}
+#chatBar .tt b{display:block;font:500 18px/1.35 var(--cc-serif);color:var(--cc-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#chatSub{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:11px;line-height:1.45;color:var(--cc-sub)}
+#chatSub.up{color:var(--cc-sub)}
+#chatBio{padding:10px 16px;font-size:14px;line-height:1.5;color:var(--cc-ink);background:rgba(201,100,66,.10);white-space:pre-wrap;word-break:break-word;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+#chatNote{padding:6px 16px;font-size:12.5px;color:var(--cc-sub);background:var(--cc-chip)}
+#chatNote.err{color:var(--cc-bad);background:rgba(181,51,51,.08)}
+/* 消息列表：日期标签 + 气泡（我发的 Sand 暖沙 + Ring 描边，对方的 Ivory + 衬线字体，统一 18px 圆角）+ 时间 / 双勾 */
+#chatMsgs{flex:1;overflow:auto;padding:6px 20px 12px;display:flex;flex-direction:column;gap:8px}
+#chatEmpty{margin:auto;padding:40px 16px 16px;color:var(--cc-sub);text-align:center;font-size:13px;line-height:1.9}
+.dchip{align-self:center;margin-top:6px;padding:4px 12px;font-size:11px;line-height:1.5;color:var(--cc-meta);background:var(--cc-chip);border:1px solid var(--cc-border);border-radius:12px;user-select:none}
+.cm{display:flex;flex-direction:column;max-width:min(72%,640px)}
+.cm.me,.cm.peer{gap:0}
+.cm.peer{padding:0;border:0}      /* 首页的 .me / .peer 样式（flex 间距 / 内边距 / 下划线）别漏到气泡上 */
+.cm.me{align-self:flex-end;align-items:flex-end}.cm.peer{align-self:flex-start;align-items:flex-start}
+.cm .bub{padding:11px 15px;border-radius:18px;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;font-size:16px;line-height:1.5;color:var(--cc-ink);user-select:text}
+.cm.me .bub{background:var(--cc-sand);border:1px solid var(--cc-ring);font-family:var(--cc-sans)}
+.cm.peer .bub{background:var(--cc-card);border:1px solid var(--cc-border);font-family:var(--cc-serif)}
+.cm .stk{min-width:120px;padding:10px 8px 8px;border-radius:14px;text-align:center;animation:stkpop .28s ease-out;user-select:none}
+.cm .stk .em{font-size:54px;line-height:1.2;font-family:"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif}
+.cm .stk .cap{margin-top:2px;font-weight:700;font-size:14px;color:#3A2E10;overflow-wrap:anywhere}
+@keyframes stkpop{0%{transform:scale(.5);opacity:0}70%{transform:scale(1.08)}100%{transform:scale(1);opacity:1}}
+.cm .st{display:flex;align-items:center;padding:3px 4px 0;font-size:11px;line-height:1.35;color:var(--cc-meta)}
+.cm .st .sx{white-space:pre}
+.cm .st .tk{display:inline-flex;margin-left:3px;color:var(--cc-meta)}
+.cm .st .tk svg{width:15px;height:15px;display:block;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.cm .rc{margin-left:10px;color:var(--cc-meta);cursor:pointer;text-decoration:underline;user-select:none}.cm .rc:hover{color:var(--cc-bad)}
+.cm .st.bad{color:var(--cc-bad)}.cm .st.bad .sx{cursor:pointer;text-decoration:underline}
+.cm .cp{display:inline-flex;align-items:center;gap:5px;margin-top:6px;padding:4px 11px;border:1px solid var(--cc-border);border-radius:999px;background:var(--cc-card);color:var(--cc-meta);font-size:12px;line-height:1.4;cursor:pointer;user-select:none}
+.cm .cp svg{width:13px;height:13px;display:block;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.cm .cp:hover{border-color:var(--cc-ring);color:var(--cc-ink)}
+.cm .cp.done{border-color:var(--cc-ring);color:var(--ok)}
+.cm .cp:focus-visible{outline:2px solid var(--cc-ring);outline-offset:1px}
+/* 文件卡片（Ivory 圆角卡；图片 / 视频是无框圆角缩略图） */
+.cf{align-self:stretch;align-items:stretch;max-width:100%;border:1px solid var(--cc-border);border-radius:16px;background:var(--cc-card);padding:10px 14px;display:flex;flex-direction:column;gap:4px}
+.cf.me{align-self:flex-end;width:min(420px,72%)}.cf.peer{align-self:flex-start;width:min(420px,72%)}
+.cf .ft{display:flex;gap:10px;align-items:center}.cf .ft .cfb{flex:none;width:44px;height:44px;border-radius:10px;overflow:hidden;display:block;background:#B0B7BF}.cf .ft .cfb svg{display:block}.cf .ft b{flex:1;min-width:0;font-size:14px;font-weight:600;color:var(--cc-ink);overflow-wrap:anywhere}.cf .ft span{font-size:12px;color:var(--cc-sub);white-space:nowrap}
+.cf progress{width:100%;height:6px;accent-color:var(--cc-icon)}.cf progress.done{accent-color:#6DB27A}.cf progress.failed,.cf progress.cancelled{accent-color:var(--cc-bad)}
+.cf .fs{display:flex;gap:8px;align-items:center;justify-content:space-between;font-size:12px;font-variant-numeric:tabular-nums}
+.cf .fs button{padding:2px 11px;font-size:12px;border:0;border-radius:12px;background:var(--cc-sand);color:var(--cc-icon)}
+.cf .fs button:hover{background:#DFDCD0}
+.cf.media{padding:0;border:none;background:transparent;gap:4px}.cf.media.me,.cf.media.peer{width:min(260px,72%)}
+.cf.media .ft,.cf.media progress{display:none}.cf.media .fs{padding:0 4px}
+/* 表情面板（贴在输入栏上方：Ivory 底 + Sand 药丸标签） */
+#chatPanel{display:flex;flex-direction:column;height:250px;background:var(--cc-card);border-top:1px solid var(--cc-border)}
+#chatTabs{display:flex;gap:6px;padding:8px 10px 6px;overflow-x:auto;scrollbar-width:none}
+#chatTabs::-webkit-scrollbar{display:none}
+#chatTabs button{flex:0 0 auto;border:0;border-radius:14px;background:var(--cc-sand);color:var(--cc-icon);font-size:13.5px;font-weight:600;padding:6px 12px;white-space:nowrap}
+#chatTabs button.on{background:var(--cc-dark);color:var(--cc-on-brand)}
+#chatGrid{flex:1;overflow:auto;padding:4px 10px 10px;display:grid;gap:4px;align-content:start}
+#chatGrid.emo{grid-template-columns:repeat(auto-fill,minmax(40px,1fr))}
+#chatGrid.stk{grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+#chatGrid .e{border:0;background:transparent;font-size:24px;line-height:1.3;padding:4px;border-radius:10px;font-family:"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif}
+#chatGrid .e:hover{background:var(--cc-chip)}
+#chatGrid .s{border:0;border-radius:14px;padding:10px 6px 8px;text-align:center;cursor:pointer}
+#chatGrid .s:hover{transform:translateY(-2px);box-shadow:0 4px 10px rgba(20,20,19,.14)}
+#chatGrid .s .em{font-size:30px;line-height:1.2;font-family:"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif}
+#chatGrid .s .cap{font-size:12px;font-weight:700;color:#3A2E10;overflow-wrap:anywhere}
+/* 输入栏：悬浮 Ivory 圆角条 = 表情 / 表情包 + 输入框 + 回形针 + 赤陶色圆形发送键 */
+#chatComposer{display:flex;align-items:flex-end;gap:2px;margin:6px 16px 14px;padding:8px;border-radius:28px;background:var(--cc-card);border:1px solid var(--cc-border);box-shadow:0 1px 3px rgba(20,20,19,.08),0 4px 14px rgba(20,20,19,.06)}
+#chatComposer .ib{width:44px;height:44px;background:transparent}
+#chatComposer .ib:hover:not(:disabled){background:var(--cc-chip)}
+#chatComposer .ib svg{width:24px;height:24px;stroke-width:1.6}
+#chatComposer #chatClip svg{width:22px;height:22px}
+#chatComposer .ib.send{background:var(--cc-brand);color:var(--cc-on-brand);margin-left:6px}
+#chatComposer .ib.send:hover:not(:disabled){background:#B85A3B}
+#chatComposer .ib.send svg{width:22px;height:22px;stroke-width:1.2;fill:currentColor}
+#chatInput{flex:1;min-width:0;min-height:44px;max-height:120px;resize:none;border:0;border-radius:0;background:transparent;padding:11px 6px;font:inherit;font-size:15px;line-height:22px;color:var(--cc-ink);outline:none}
+#chatInput::placeholder{color:var(--cc-meta)}
+#chat.dropping #chatMsgs{outline:2px dashed var(--cc-brand);outline-offset:-8px;background:rgba(201,100,66,.05)}
+@media (max-width:760px){#chatSide{flex-basis:170px}}
+.pav{flex:0 0 34px;width:34px;height:34px;border-radius:50%;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;background:#dbe6ee;color:#4a6783;font-weight:600;font-size:15px}
+.pav[hidden]{display:none}
+.pav img{width:100%;height:100%;object-fit:cover;display:block}
+.pav svg,#avPh svg{width:58%;height:58%;display:block}
+#avViewer{position:fixed;inset:0;z-index:2000;background:#000;display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:none;user-select:none}
+#avViewer img{max-width:100%;max-height:100%;object-fit:contain;display:block;transform-origin:50% 50%;image-orientation:from-image;-webkit-user-drag:none}
+.pbio{margin-top:5px;padding:6px 10px;font-size:13.5px;line-height:1.45;color:var(--text,#1c2b36);background:rgba(11,110,138,.10);border-left:3px solid var(--accent);border-radius:4px;white-space:pre-wrap;word-break:break-word;max-height:4.4em;overflow:hidden;cursor:pointer}
+#bioBox{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
+#bioIn{width:100%;box-sizing:border-box;resize:vertical;min-height:54px;padding:8px 10px;font:inherit;font-size:14px;border:1px solid var(--line);border-radius:8px;background:#fff;color:inherit}
+#bioBox .bioRow{display:flex;align-items:center;gap:10px}
+.pvbox{position:relative;width:100%;aspect-ratio:4 / 3;border-radius:14px;overflow:hidden;background:#1f2933;cursor:zoom-in}
+.pvbox img,.pvbox video{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.pvbox .play{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;font-size:20px;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.pvbox .dur{position:absolute;right:6px;bottom:6px;padding:1px 7px;border-radius:8px;background:rgba(0,0,0,.6);color:#fff;font-size:11px;font-weight:700}
+.pvbox .ov{position:absolute;inset:0;background:rgba(0,0,0,.53);color:#fff;font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center;text-align:center;padding:10px}
+.pvbox .pvx{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:12px;color:#c9d3dc;font-size:12px}
+#mview{position:fixed;inset:0;z-index:1000;background:#000;display:flex;flex-direction:column;color:#fff}
+#mview[hidden]{display:none}
+#mview .mvbar{display:flex;align-items:center;gap:10px;padding:10px 14px;background:rgba(0,0,0,.6)}
+#mview .mvbar b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+#mview .mvbar button{background:rgba(255,255,255,.18);color:#fff;border:none}
+#mview .mvbar button.danger{background:#d9381e}
+#mview .mvinfo{padding:4px 14px 8px;font-size:12px;color:#c9d3dc;background:rgba(0,0,0,.6)}
+#mview .mvstage{position:relative;flex:1;overflow:hidden;cursor:grab;user-select:none;display:flex;align-items:center;justify-content:center}
+#mview .mvstage.grab{cursor:grabbing}
+#mview .mvimg{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none;max-height:none}
+#mview .mvvid{max-width:100%;max-height:100%;outline:none}
+/* ── 工具栏（Airbnb 模板，见 /tmp/toolbar_airbnb_windows.html）──
+ * token 出处：design-md/airbnb/DESIGN.md —— 白底 #ffffff、ink #222222、muted #6a6a6a、
+ * 卡片边框 hairline #dddddd、分区线 hairline-soft #ebebeb、图标圆底 #f2f2f2、
+ * 主色 Rausch #ff385c 只用在工具数 pill 上；分区标题 22px/500、工具名 14px/500；
+ * 卡片圆角 14px、白底 + 1px 细边、无阴影；网格间距 16px、分区间隔 24px。
+ * 电脑端只有 24 个工具（无损视频只有安卓端），不要写成 25 个。 */
+#tools{max-width:1240px;margin:0 auto;padding:24px 24px 32px;background:#ffffff;color:#222222}
+#tools .toolsHead{display:flex;align-items:center;gap:16px}
+#tools .toolsHead #toolsBack{font-size:15px;font-weight:500;color:#222222;background:none;border:none;padding:0;cursor:pointer}
+#tools .toolsHead h2{margin:0;font-size:22px;font-weight:500;color:#222222;letter-spacing:-.44px}
+#tools .tbCount{background:#ff385c;color:#fff;font-size:14px;font-weight:500;line-height:1.29;padding:10px 20px;border-radius:9999px;white-space:nowrap}
+#tools .tbNote{margin:12px 0 24px;font-size:14px;color:#6a6a6a;line-height:1.43}
+.toolCat{margin-bottom:24px}
+.toolCat h3{margin:0 0 16px;padding-bottom:12px;border-bottom:1px solid #ebebeb;font-size:22px;font-weight:500;color:#222222;letter-spacing:-.44px}
+.toolGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px}
+.toolBtn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:112px;padding:16px 12px;border:1px solid #dddddd;border-radius:14px;background:#ffffff;cursor:pointer;font-size:14px;font-weight:500;line-height:1.43;text-align:center;color:#222222;white-space:nowrap}
+.toolBtn:hover{border-color:#222222}
+.toolBtn .ic{width:48px;height:48px;flex:none;border-radius:50%;background:#f2f2f2;display:flex;align-items:center;justify-content:center;font-size:24px;line-height:1}
+#toolPanel .tpHead{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+#toolPanel .tpHead b{font-size:17px}
+#toolPanel .tpBody{max-width:860px}
+.tpRow{display:flex;gap:10px;align-items:center;margin:8px 0;flex-wrap:wrap}
+.tpRow label{flex:0 0 auto;color:var(--muted)}
+.tpRow input[type=text]{flex:1;min-width:0}
+.tpOut{white-space:pre-wrap;word-break:break-all;background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px;min-height:40px}
+.tpResult{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.tpResult:empty{display:none}
+.tpErr{margin-top:10px;padding:8px 10px;border-left:3px solid var(--warn);background:rgba(168,90,5,.08);color:var(--warn);font-size:12px;line-height:1.5}
+.tpHint{font-size:12px;color:var(--muted);line-height:1.5}
+.tpSec{background:transparent;border:1px solid var(--line);color:var(--ink)}
+#tools .muted,#toolPanel .muted{font-size:12px}
+#tools button:disabled,#toolPanel button:disabled{opacity:.55;cursor:default}
+canvas.tpPrev{max-width:100%;border:1px solid var(--line);border-radius:8px;background:#fff}
+.pairRow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:stretch}
+.pairRow .card,.setRow .card{display:flex;flex-direction:column}
+.pairRow .card .grow{flex:1}
+.pairRow .card .hint,.setRow .card .hint{margin-top:auto;padding-top:10px}
+.contentRow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:stretch}
+.setRow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;align-items:stretch}
+#home h1 button{-webkit-app-region:no-drag}
+.winCtl{margin-left:auto;display:flex;gap:6px;flex:none}
+.winCtl button{width:40px;height:28px;padding:0;font-size:13px;line-height:1}
+.winCtl button svg{margin:0 auto}
+#winClose:hover{background:#d43a2f;border-color:#d43a2f;color:#fff}
+#chat .chatHead,#tools .toolsHead{-webkit-app-region:drag}
+#chat .chatHead button,#tools .toolsHead button{-webkit-app-region:no-drag}
+
+/* ══ 首页视觉规范：Apple DESIGN.md（用户 2026-12-07 指定）══
+   画布 parchment #F6FAFC；卡片纯白 / 18px 圆角 / 1px hairline 边 / 无阴影（阴影只给产品图，UI 一律不用）；
+   布局与形状按苹果规范，色调对照手机版 C 色板：主色 #3B6B7F、底 #F6FAFC、卡白、描边 #E6EEF4、次文字 #66788A；主按钮全圆 pill，次按钮白底浅边 + 11px 圆角；
+   字阶只用 400 / 600（无 500），标题紧字距；间距走 8/12/16/20/24 节奏，卡片内边距 24，卡片间隔 20。
+   全部规则只作用于 #home 首页，不影响聊天 / 工具栏 / 投屏等其他界面。 */
+html,body{background:#F6FAFC}
+#home{font-family:"SF Pro Text",system-ui,-apple-system,"Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif;color:#0E1A24;gap:20px;padding:24px 24px 32px}
+#home h1{font-size:21px;font-weight:600;letter-spacing:.231px;color:#0E1A24}
+#home h1 small{font-size:12px;color:#66788A;letter-spacing:-.12px}
+#home h1 button.primary{height:40px;border-radius:9999px;padding:11px 14px;white-space:nowrap}
+#home .winCtl button{width:40px;height:28px;padding:0;background:transparent;border-color:transparent;border-radius:8px;color:#0E1A24}
+#home .winCtl button:hover{background:rgba(0,0,0,.05);border-color:transparent;color:#0E1A24}
+#home .pairRow,#home .contentRow,#home .setRow{gap:20px}
+#home .card{background:#ffffff;border:1px solid #E6EEF4;border-radius:18px;box-shadow:none;padding:24px}
+#home .card>h2{font-size:17px;font-weight:600;letter-spacing:-.374px;color:#0E1A24;margin:0 0 6px}
+#home .card>h2 .no{background:#3B6B7F}
+#home .card .sub{font-size:13px;color:#66788A}
+#home .statusBar{background:#ffffff;border:1px solid #E6EEF4;border-radius:18px;box-shadow:none;padding:14px 24px}
+#home #status{color:#3B6B7F}
+#home .muted{color:#66788A}
+#home .card .muted{line-height:1.47}
+#home .hint{color:#66788A;font-size:12px;line-height:1.5}
+#home .empty{color:#66788A}
+#home .row label{color:#66788A}
+#home button{background:#ffffff;border:1px solid #E6EEF4;border-radius:11px;color:#3B6B7F;padding:8px 14px;font-size:14px}
+#home button:hover{border-color:#3B6B7F;color:#3B6B7F}
+#home button.primary{background:#3B6B7F;border-color:#3B6B7F;color:#ffffff;border-radius:9999px;padding:11px 22px}
+#home button.primary:hover{color:#ffffff;border-color:#3B6B7F}
+#home button.danger{border-color:var(--warn);color:var(--warn)}
+#home button.danger:hover{border-color:var(--warn);color:var(--warn)}
+#home button:focus-visible,#home input:focus-visible,#home select:focus-visible,#home textarea:focus-visible{outline:2px solid #3B6B7F;outline-offset:2px}
+#home input[type=text],#home select,#home textarea{background:#ffffff;border:1px solid #E6EEF4;border-radius:11px;padding:10px 14px;color:#0E1A24;font:inherit}
+#home input[type=checkbox],#home input[type=range]{accent-color:#3B6B7F}
+#home .peer{border-bottom:1px solid #E6EEF4;flex-wrap:wrap}
+#home .peer .pbtns{display:flex;gap:8px;flex-wrap:wrap;width:100%}   /* 已配对设备行：头像+名称+介绍占第一行（横向宽度给足），五个按钮第二行横排——参考安卓端设备卡的排法，用户点名 */
+#home .xf{border-bottom:1px solid #E6EEF4}
+#home .xp{accent-color:#3B6B7F}
+#home #qr{border-color:#E6EEF4;border-radius:8px}
+#home #netMsg,#home #imgMsg{color:var(--ok)}
+#home a{color:#3B6B7F}
+</style>
+<link rel="stylesheet" href="browse.css">
+<link rel="stylesheet" href="motion.css">
+</head>
+<body>
+<div id="home">
+  <h1>瞬流Pro<small>安卓 / Windows 局域网 · 虚拟局域网互相投屏 · 文件互传 · 安全聊天</small><button id="openChat" class="primary" title="与已配对的设备端到端加密聊天"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>聊天<span id="chatBadge" hidden></span></button><button id="openTools" class="primary" title="打开工具栏：图片、配色、文本、画板等 25 个小工具"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>工具栏</button><span class="winCtl"><button id="winMin" title="最小化"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12 H19"/></svg></button><button id="winMax" title="最大化 / 还原"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="1"/></svg></button><button id="winClose" title="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6 L18 18 M18 6 L6 18"/></svg></button></span></h1>
+
+  <div class="pairRow">
+    <div class="card">
+      <h2><span class="no">1</span>扫码配对</h2>
+      <div class="sub">手机和电脑在同一个 Wi-Fi / 局域网</div>
+      <div class="qrBox" style="margin-top:0;padding-top:0;border:0">
+        <canvas id="qr" width="10" height="10"></canvas>
+        <div class="qrTx"><span>用手机上的瞬流Pro扫描二维码，扫一次即可互传文件、互相投屏</span><button id="resetPin">刷新二维码</button></div>
+      </div>
+      <div class="lcNet" style="margin-top:10px">
+          <button id="qrSave" title="只把本机二维码存成一张高清图片（不含整屏），发给对方用图片扫描打开即可配对">保存二维码</button>
+          <button id="imgPick" title="对方把他的二维码（保存的码图或截图）发给你：选那张图，自动认出配对码并配对">图片扫描：选二维码图片</button>
+        </div>
+        <div id="imgMsg"></div>
+        <input id="imgFile" type="file" accept="image/*" hidden>
+        <div class="hint">两台设备不在一起时：一台点「保存二维码」把码图发给对方，对方点「图片扫描」选图即可配对（手机、电脑都一样）。</div>
+    
+    </div>
+    <div class="card">
+        <h2><span class="no">2</span>链接配对</h2>
+        <div class="sub">局域网、虚拟局域网都适用：复制链接发给对方，对方粘贴即可配对</div>
+        <div class="grow">
+          <button id="copyLink" class="primary big">复制我的配对链接</button>
+          <input id="linkIn" type="text" placeholder="粘贴对方的配对链接：lancast://pair?…" autocomplete="off" spellcheck="false" style="margin-top:10px">
+          <div class="lcNet"><button id="linkGo" class="primary">用链接配对</button>
+            <button id="fwBtn" title="蒲公英等虚拟网卡常被 Windows 归为「公用网络」，默认的防火墙规则放不进来；这里加一条所有网络类型都放行 TCP 47800 / UDP 47801 的规则（需要管理员确认）">放行防火墙</button></div>
+          <div id="netMsg"></div>
+        </div>
+        <div class="hint">链接内容与二维码完全一样，含配对密钥，请只发给信任的人。同一个局域网内可以直接使用；两台设备不在一起时，先在两台设备上登录蒲公英（或 ZeroTier / Tailscale）加入同一个虚拟局域网，再粘贴配对。</div>
+      </div>
+  </div>
+
+  <div class="contentRow">
+    <div class="card" id="meCard">
+      <h2>本机</h2>
+      <div id="avRow" class="me">
+        <img id="avImg" alt="" style="width:64px;height:64px;border-radius:50%;object-fit:cover;background:#dfe7ee;flex:none" hidden>
+        <div id="avPh" style="width:64px;height:64px;border-radius:50%;background:#dfe7ee;flex:none;display:flex;align-items:center;justify-content:center;font-size:26px;color:#6b7c8a"></div>
+        <div style="display:flex;flex-direction:column;gap:6px;min-width:0">
+          <div id="me" class="muted"></div>
+          <div><button id="avPick" title="图片原文件无损保存，居中裁成正方形显示">设置头像</button> <button id="avClear" hidden>移除</button></div>
+        </div>
+        <input id="avFile" type="file" accept="image/*" hidden>
+      </div>
+      <div style="margin-top:10px;display:flex;gap:6px">
+        <input id="nameIn" maxlength="40" placeholder="设备名称：在其他设备上显示的名字" style="flex:1;min-width:0">
+        <button id="nameSave">保存名称</button>
+      </div>
+      <div id="bioBox" style="margin-top:10px">
+        <textarea id="bioIn" maxlength="200" rows="2" placeholder="主页介绍：写一段话介绍自己，已配对并连上的设备都能看到（最多 200 字）"></textarea>
+        <div class="bioRow"><button id="bioSave">保存介绍</button><span id="bioCnt" class="muted"></span></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>已配对的设备</h2>
+      <div id="peers"></div>
+    </div>
+  </div>
+
+  <div class="statusBar"><b>状态</b><div id="lcLottie" hidden></div><div id="status">等待连接</div><div class="row"><button id="stopBtn" class="danger" hidden>结束当前会话</button></div></div>
+
+  <div class="card" id="fileSec">
+      <h2>文件互传</h2>
+      <div class="muted">不限大小、不限格式。传完后双方各算一遍 SHA-256 并比对，一致才算成功，保证与原文件逐字节相同；中途断线可自动续传。</div>
+      <div id="recvRow"><span>接收的文件保存在：</span><span id="recvDir"></span><button id="openDir">打开</button><button id="chgDir">更改…</button></div>
+      <div id="xfers"></div>
+      <div class="row"><button id="clearX">清除已结束的记录</button></div>
+  </div>
+
+  <div class="setRow">
+    <div class="card">
+      <h2>同步与文件</h2>
+      <div class="row"><label for="clipSync">剪贴板</label>
+        <label style="flex:1;color:inherit"><input id="clipSync" type="checkbox"> 与已连接的已配对设备同步剪贴板文字</label></div>
+      <div class="row"><label for="browseAllow">文件浏览</label>
+        <label style="flex:1;color:inherit"><input id="browseAllow" type="checkbox"> 允许已配对设备浏览本机文件（图片/视频/音频/文档等分类，查看与下载）</label></div>
+      <div class="row"><label for="browseWrite">文件管理</label>
+        <label style="flex:1;color:inherit"><input id="browseWrite" type="checkbox"> 允许已配对设备管理本机文件（删除 / 改名 / 新建文件夹）</label></div>
+      <div class="hint">在这台电脑复制的文字，会自动同步到已连接的手机/电脑；反过来也一样。只同步文字。</div>
+    </div>
+    <div class="card">
+      <h2>跨网络中继</h2>
+      <div class="row"><label for="relayOn">启用</label>
+        <label style="flex:1;color:inherit"><input id="relayOn" type="checkbox"> 直连不通时，经中继跨网络连接</label></div>
+      <div class="row"><label for="relayHost">服务器</label>
+        <input id="relayHost" type="text" placeholder="中继服务器地址，如 relay.example.com" style="flex:1"></div>
+      <div class="row"><label for="relayPort">端口</label>
+        <input id="relayPort" type="text" placeholder="47802" style="flex:1"></div>
+      <div class="row"><label for="relaySecret">密钥</label>
+        <input id="relaySecret" type="text" placeholder="与中继服务器一致（可留空）" style="flex:1"></div>
+      <div class="hint">两台设备填同一个中继地址和密钥。局域网/虚拟局域网直连优先，连不上才走中继；中继只转发拼合连接，看不到内容（会话由配对密钥认证）。中继服务器程序是软件包里的 relay/lancast-relay.js，可部署在任意有公网地址的机器上。</div>
+    </div>
+    <div class="card" id="qualSec">
+      <h2>画质与音频</h2>
+      <div class="row"><label for="quality">画质</label>
+        <select id="quality">
+          <option value="lossless">视觉无损（高码率）</option>
+          <option value="balanced">均衡</option>
+          <option value="smooth">省流畅</option>
+          <option value="extreme">极致无损 Beta</option>
+        </select></div>
+      <div id="qualityHint" class="betaHint" hidden></div>
+      <div class="row"><label for="maxres">分辨率上限</label>
+        <select id="maxres">
+          <option value="0">原生</option>
+          <option value="1440">1440p</option>
+          <option value="1080">1080p</option>
+        </select></div>
+      <div class="row"><label for="thr">自动铺满</label>
+        <input id="thr" type="range" min="0" max="40" step="1" style="flex:1">
+        <span id="thrv" style="width:42px;text-align:right"></span></div>
+      <div class="muted" style="margin:-4px 0 6px 86px">画面被裁掉的比例不超过此值时，自动铺满屏幕</div>
+      <div class="row"><label for="audioOn">音频</label>
+        <label style="flex:1;color:inherit"><input id="audioOn" type="checkbox"> 同时传输系统声音（无损 PCM）</label></div>
+      <div class="row"><label for="privacyOn">隐私</label>
+        <label style="flex:1;color:inherit"><input id="privacyOn" type="checkbox"> 隐私黑屏：被投屏 / 被控制时黑掉本机屏幕，控制端照常可见</label></div>
+    </div>
+  </div>
+</div>
+
+
+<div id="videoBox" hidden><canvas id="vidRemote"></canvas><div id="vidHint">等待对方画面…</div><video id="vidSelf" muted playsinline autoplay></video><div id="vidInfo"></div><div id="vidBtns"><button id="vidTier">画质</button><button id="vidCam">关摄像头</button><button id="vidSize">缩小</button><button id="vidFull" title="全屏（Esc 退出）">全屏</button><button id="vidMute" class="fo">静音</button><button id="vidHang" class="fo hang">挂断</button></div></div>
+<div id="callBar" hidden><span class="tx"></span><button id="callMute">🎙 静音</button><button id="callAns" class="primary">接听</button><button id="callEnd" class="hang">挂断</button></div>
+
+<div id="callFull" hidden><button class="cfMin" id="cfMin" title="缩小"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"><path d="M4 6Q4 4 6 4H13Q15 4 15 6V10Q15 12 13 12H6Q4 12 4 10ZM11 14H18Q20 14 20 16V18Q20 20 18 20H13Q11 20 11 18Z"/></svg></button><div class="cfTop"><div class="cfTn"></div><div class="cfTt"></div></div><div class="cfChips"><button id="cfTier">画质</button><button id="cfFs">全屏</button></div><div class="cfMid"><div class="cfAv"></div><div class="cfName"></div><div class="cfSub"></div></div><div class="cfSt"></div><div class="cfBtns"><div class="cfB" id="cfMicB"><button class="cfC" id="cfMic"><svg viewBox="0 0 24 24"><path d="M12 3Q9 3 9 6V12Q9 15 12 15Q15 15 15 12V6Q15 3 12 3ZM5.5 11Q5.5 17.5 12 17.5Q18.5 17.5 18.5 11M12 17.5V21M8.5 21H15.5"/><path class="slash" d="M4 4L20 20" hidden/></svg></button><span id="cfMicL">麦克风已开</span></div><div class="cfB" id="cfCamB" hidden><button class="cfC" id="cfCam"><svg viewBox="0 0 24 24"><path d="M3 7.5Q3 5.5 5 5.5H13Q15 5.5 15 7.5V16.5Q15 18.5 13 18.5H5Q3 18.5 3 16.5ZM15 10.5L21 7V17L15 13.5"/><path class="slash" d="M4 4L20 20" hidden/></svg></button><span id="cfCamL">摄像头已开</span></div><div class="cfB"><button class="cfC red" id="cfEnd" style="transform:none"><span style="display:flex;transform:rotate(135deg)"><svg viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg></span></button><span id="cfEndL">挂断</span></div><div class="cfB" id="cfAnsB" hidden><button class="cfC green" id="cfAns"><svg viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg></button><span>接听</span></div></div></div>
+<div id="chat" hidden>
+  <aside id="chatSide">
+    <div class="chatHead"><button id="chatBack" class="ib" title="返回" aria-label="返回"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 L8 12 L15 19"/></svg></button><b>安全聊天</b></div>
+    <div id="chatList"></div>
+  </aside>
+  <section id="chatMain">
+    <div id="chatBar">
+      <span id="chatAv" class="pav" hidden></span>
+      <div class="tt"><b id="chatTitle">选择一台设备开始聊天</b><span id="chatSub"></span></div>
+      <button id="chatScreen" class="ib" title="屏幕共享 / 智斗五子棋·文房雅趣 / 语音通话 / 视频通话" aria-label="屏幕共享 / 通话"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg></button>
+      <button id="chatFile" class="ib" title="发送文件（也可以把文件直接拖进来）" aria-label="发送文件"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3 H7.5 Q5.5 3 5.5 5 V19 Q5.5 21 7.5 21 H16.5 Q18.5 21 18.5 19 V7.5 Z M14 3 V6.5 Q14 7.5 15 7.5 H18.5"/></svg></button>
+      <button id="chatMore" class="ib" title="安全码、清空聊天记录" aria-label="更多"><svg viewBox="0 0 24 24" aria-hidden="true"><circle class="fl" cx="5" cy="12" r="1.7"/><circle class="fl" cx="12" cy="12" r="1.7"/><circle class="fl" cx="19" cy="12" r="1.7"/></svg></button>
+      <button id="chatFull" class="ib" title="全屏" aria-label="全屏"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9 V5 Q4 4 5 4 H9 M15 4 H19 Q20 4 20 5 V9 M20 15 V19 Q20 20 19 20 H15 M9 20 H5 Q4 20 4 19 V15"/></svg></button>
+    </div>
+    <div id="chatBio" hidden title="对方的主页介绍"></div>
+    <div id="chatNote" hidden></div>
+    <div id="chatMsgs"></div>
+    <div id="chatPanel" hidden><div id="chatTabs"></div><div id="chatGrid"></div></div>
+    <div id="chatComposer">
+      <button id="chatEmoji" class="ib" title="表情" aria-label="表情"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 A9 9 0 1 1 12 21 A9 9 0 1 1 12 3 Z M8 14 Q12 18 16 14 M9 9.6 H9.01 M15 9.6 H15.01"/></svg></button>
+      <button id="chatStk" class="ib" title="表情包" aria-label="表情包"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4 H18 Q20 4 20 6 V13 L13 20 H6 Q4 20 4 18 V6 Q4 4 6 4 Z M20 13 H16 Q13 13 13 16 V20 M8.5 9.5 H8.51 M14.5 9.5 H14.51"/></svg></button>
+      <textarea id="chatInput" rows="1" placeholder="发消息…（Enter 发送，Shift+Enter 换行）" spellcheck="false"></textarea>
+      <button id="chatClip" class="ib" title="发送文件（也可以把文件直接拖进来）" aria-label="发送文件"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 11 L12 19.5 A5 5 0 0 1 4.9 12.4 L13.4 3.9 A3.4 3.4 0 0 1 18.2 8.7 L9.7 17.2 A1.8 1.8 0 0 1 7.2 14.7 L15 6.9"/></svg></button>
+      <button id="chatSend" class="ib send" title="发送" aria-label="发送"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4.5 L20.5 12 L4 19.5 L6.6 12 Z"/></svg></button>
+    </div>
+  </section>
+</div>
+
+<div id="viewer" hidden>
+  <canvas id="cv"></canvas>
+  <div id="bar">
+    <span id="ctlTools" hidden></span>
+    <button data-act="full" title="快捷键 F">全屏</button>
+    <button data-act="ctl" hidden title="用鼠标键盘控制对方">控制</button>
+    <button data-act="quit" title="快捷键 Q">断开</button>
+    <button id="barHide" hidden>隐藏</button>
+  </div>
+  <textarea id="kbd" inputmode="none" autocomplete="off" autocapitalize="off" spellcheck="false" aria-hidden="true"></textarea>
+  <div id="diag" hidden></div>
+</div>
+<div id="tools" hidden>
+  <div class="toolsHead"><button id="toolsBack">← 返回</button><h2>工具栏</h2><span class="tbCount">24 个小工具</span></div>
+  <div class="tbNote">全部离线可用（短网址、视图解析、网页源码除外，要联网）</div>
+  <div id="toolCats"></div>
+  <div id="toolPanel" hidden></div>
+</div>
+
+
+
+<div id="browsePage" class="browse-page" hidden>
+  <div class="bw-top">
+    <button id="bwBack" class="bw-back" title="返回"></button>
+    <div class="bw-search"><span id="bwSearchIcon"></span><input id="bwSearch" type="text" placeholder="搜索"></div>
+  </div>
+  <div id="bwStatus" class="bw-status"></div>
+  <div id="bwBody" class="bw-body"></div>
+  <div id="bwPreview" class="bw-preview" hidden>
+    <img id="bwPreviewImg" alt="">
+    <video id="bwPreviewVid" controls hidden></video>
+    <div class="bw-preview-bar">
+      <button id="bwPvDownload" class="primary">下载原图</button>
+      <button id="bwPvClose">关闭</button>
+    </div>
+  </div>
+  <div id="bwModal" class="bw-modal" hidden>
+    <div class="bw-modal-box">
+      <h3 id="bwModalTitle"></h3>
+      <p id="bwModalMsg"></p>
+      <input id="bwModalInput" hidden>
+      <div class="bw-modal-btns">
+        <button id="bwModalCancel">取消</button>
+        <button id="bwModalOk" class="primary">确定</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="modal" hidden>
+  <div class="box">
+    <h3 id="mt"></h3>
+    <p id="mm"></p>
+    <div id="mc" hidden></div>
+    <input id="mi" type="text" inputmode="numeric" maxlength="12" hidden>
+    <div id="mb"></div>
+  </div>
+</div>
+<script src="qr.js"></script>
+<script src="renderer.js"></script>
+<script src="tools.js"></script>
+<script src="filexfer.js"></script>
+<script src="chatdata.js"></script>
+<script src="chatui.js"></script>
+<script src="browse.js"></script>
+<script src="browseui.js"></script>
+<script src="musicui.js"></script>
+<script src="lottie/lottie.min.js"></script>
+<script src="motion.js"></script>
+<div id="toast" hidden></div>
+</body>
+</html>

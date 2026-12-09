@@ -1,0 +1,1615 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#e6d8bb">
+<title>智斗五子棋·文房雅趣</title>
+<!-- 书法字体：在线可用时加载（马善政 / 志莽行书 / 思源宋体），不阻塞渲染；离线或被屏蔽时自动回退到系统自带的行楷、楷体 -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&family=Zhi+Mang+Xing&family=Noto+Serif+SC:wght@500;700&display=swap">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+
+:root{
+  /* 字体 */
+  --f-brush:"Ma Shan Zheng","Zhi Mang Xing","Xingkai SC","STXingkai","华文行楷","Kaiti SC","STKaiti","KaiTi","楷体","Noto Serif CJK SC","Songti SC",serif;
+  --f-ui:"Noto Serif SC","Songti SC","Noto Serif CJK SC","Source Han Serif SC","STSong","SimSun",serif;
+
+  /* 尺寸：棋盘按「格子边长 --cell」整体缩放 */
+  --padu:.74;           /* 棋盘内缘留白（坐标区），单位：格 */
+  --slabu:.24;          /* 木板外缘厚边，单位：格 */
+  --panel:200px;        /* 左右玩家卡片宽度 */
+  --gap:24px;
+  --ov:204px;           /* 棋盘之外占用的纵向空间（标题+牌匾+提示条+边距） */
+  --T:calc(15 + 2*var(--padu) + 2*var(--slabu));
+  --cell:min(56px,calc((100vw - 12px)/var(--T)),max(30px,calc((100vh - var(--ov))/var(--T))));
+  --bw:calc(var(--cell)*var(--T));   /* 棋盘整体宽度 */
+
+  /* 棋子质感 */
+  --g-b:radial-gradient(circle at 31% 25%,rgba(255,255,255,.5) 0,rgba(255,255,255,0) 20%),
+        radial-gradient(circle at 38% 34%,#5b5b5b 0%,#272727 38%,#0b0b0b 72%,#000 100%);
+  --g-w:radial-gradient(circle at 30% 24%,rgba(255,255,255,.95) 0,rgba(255,255,255,0) 24%),
+        radial-gradient(circle at 40% 36%,#fcfaf5 0%,#efebe2 45%,#d8d2c5 82%,#bdb6a6 100%);
+
+  --ink:#2b1d10;
+  --ink-soft:#8a7358;
+  --cinnabar:#a8362a;
+}
+
+body{
+  min-height:100vh;
+  color:var(--ink);
+  font-family:var(--f-ui);
+  touch-action:manipulation;
+  background:
+    radial-gradient(ellipse at 50% 36%,rgba(255,251,238,.95) 0%,rgba(255,251,238,0) 62%),
+    url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' seed='3'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .33 0 0 0 0 .18 0 0 0 .5 -.12'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23p)'/%3E%3C/svg%3E"),
+    linear-gradient(#e8dbbf,#dccaa3);
+  background-attachment:fixed;
+}
+body::before{ /* 暗角 */
+  content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+  background:radial-gradient(ellipse at 50% 45%,transparent 50%,rgba(90,58,20,.3) 100%);
+}
+
+#stage{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;padding:8px 6px 14px}
+
+/* ───────── 标题 ───────── */
+#head{width:var(--bw);display:flex;align-items:center;gap:16px}
+#head h1{
+  font-family:var(--f-brush);font-weight:400;font-size:min(46px,calc((var(--bw) - 96px)/9.6));line-height:1.05;letter-spacing:.28em;white-space:nowrap;
+  padding-left:.28em;padding-right:22px;color:var(--ink);
+  text-shadow:0 1px 0 rgba(255,255,255,.65),0 4px 8px rgba(80,50,20,.25);
+}
+#head h1 small{font-size:.42em;letter-spacing:.18em;margin-left:.1em;vertical-align:baseline}
+.rule{flex:1;height:1px;position:relative;background:linear-gradient(90deg,transparent,rgba(110,75,35,.75))}
+.rule::after{content:"";position:absolute;right:-1px;top:50%;width:7px;height:7px;transform:translateY(-50%) rotate(45deg);background:#a47a3a}
+.rule.r{background:linear-gradient(270deg,transparent,rgba(110,75,35,.75))}
+.rule.r::after{right:auto;left:-1px}
+#sub{display:none;font-size:12px;letter-spacing:.6em;padding-left:.6em;color:#8a6d45;margin:2px 0 10px}
+@media (min-height:1000px){#sub{display:block}:root{--ov:234px}}
+
+/* ───────── 计分 · 状态 牌匾 ───────── */
+#plaque{
+  width:var(--bw);min-height:70px;margin-bottom:12px;padding:5px 16px;
+  display:grid;grid-template-columns:1fr auto 1fr;align-items:center;
+  background:linear-gradient(#fbf4e3,#f2e6cb);
+  border:1px solid rgba(110,80,40,.55);border-radius:7px;
+  box-shadow:inset 0 0 0 3px #f7eed9,inset 0 0 0 4px rgba(110,80,40,.35),0 8px 16px rgba(70,45,15,.22);
+}
+#plaque .side{display:flex;align-items:center;gap:10px}
+#plaque .side.l{justify-self:start}
+#plaque .side.r{justify-self:end}
+.nm{font-family:var(--f-brush);font-size:30px;line-height:1}
+.num{
+  font-family:var(--f-brush);font-weight:400;font-size:48px;line-height:1;min-width:1.15em;text-align:center;
+  transition:transform .25s,color .25s;
+}
+.num.pop{transform:scale(1.35);color:var(--cinnabar)}
+.dot{display:inline-block;width:20px;height:20px;border-radius:50%;flex:none}
+.dot.b{background:var(--g-b);box-shadow:1px 2px 3px rgba(0,0,0,.4)}
+.dot.w{background:var(--g-w);box-shadow:1px 2px 3px rgba(0,0,0,.3),inset 0 0 0 1px rgba(120,105,80,.35)}
+
+#info{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;min-width:150px;padding:0 6px}
+#info .main{font-family:var(--f-brush);font-size:30px;line-height:1.1;display:flex;align-items:center;justify-content:center;gap:9px;white-space:nowrap}
+#info .note{font-size:12.5px;color:var(--ink-soft);letter-spacing:.04em}
+#info .note:empty{display:none}
+.seal{
+  display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;
+  background:#b8322a;color:#fff0e0;font-family:var(--f-brush);font-size:22px;line-height:1;border-radius:3px;
+  box-shadow:inset 0 0 0 2px rgba(255,225,205,.55),0 2px 4px rgba(120,30,20,.4);
+  transform:rotate(-6deg);animation:stamp .5s cubic-bezier(.2,.9,.3,1.2) both;
+}
+@keyframes stamp{0%{transform:rotate(-14deg) scale(2.4);opacity:0}60%{opacity:1}100%{transform:rotate(-6deg) scale(1)}}
+#reset{
+  font-family:var(--f-ui);font-weight:700;font-size:14px;letter-spacing:.22em;padding:3px 14px 3px 18px;
+  color:#fff7ea;background:linear-gradient(#c8493c,#a3302a);border:0;border-radius:15px;cursor:pointer;
+  box-shadow:0 2px 6px rgba(120,30,20,.45),inset 0 1px 0 rgba(255,255,255,.3);
+  transition:transform .1s,filter .15s;
+}
+#reset:hover{filter:brightness(1.07)}
+#reset:active{transform:scale(.96)}
+
+/* ───────── 舞台布局 ───────── */
+#arena{
+  width:min(100%,var(--bw));
+  display:grid;grid-template-columns:1fr 1fr;grid-template-areas:"board board" "p1 p2";
+  column-gap:10px;row-gap:20px;align-items:stretch;justify-items:center;
+}
+#boardbox{justify-self:center}
+#boardbox{grid-area:board}
+.dev[data-p="1"]{grid-area:p1}
+.dev[data-p="2"]{grid-area:p2}
+.cp{display:none}
+
+/* ───────── 棋盘（实木） ───────── */
+#boardbox{position:relative}
+#slab{
+  position:relative;padding:calc(var(--cell)*var(--slabu));border-radius:calc(var(--cell)*.16);
+  background:
+    url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='900'%3E%3Cfilter id='w' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.004 .17' numOctaves='4' seed='11'/%3E%3CfeColorMatrix values='0 0 0 0 .42 0 0 0 0 .24 0 0 0 0 .08 0 0 0 1.5 -.5'/%3E%3C/filter%3E%3Crect width='900' height='900' filter='url(%23w)' opacity='.55'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1200' height='1200'%3E%3Cfilter id='b' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.0025 .045' numOctaves='3' seed='5'/%3E%3CfeColorMatrix values='0 0 0 0 .55 0 0 0 0 .32 0 0 0 0 .1 0 0 0 1.4 -.45'/%3E%3C/filter%3E%3Crect width='1200' height='1200' filter='url(%23b)' opacity='.4'/%3E%3C/svg%3E"),
+    linear-gradient(135deg,#e8c183 0%,#ddae66 46%,#d19c52 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(255,238,200,.6),
+    inset 0 0 0 calc(var(--cell)*.07) rgba(130,78,24,.16),
+    0 1px 0 #c19250,0 2px 0 #bb8b47,0 3px 0 #b48440,0 4px 0 #ad7d3a,0 5px 0 #a67634,
+    0 6px 0 #9f6f2f,0 7px 0 #98682a,0 8px 0 #916225,
+    0 16px 22px rgba(45,25,8,.35),0 34px 60px rgba(45,25,8,.3);
+}
+#slab::after{ /* 光泽 */
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:0;
+  background:radial-gradient(120% 85% at 18% 6%,rgba(255,249,228,.3),transparent 58%),
+             linear-gradient(200deg,transparent 58%,rgba(60,30,5,.14));
+}
+#board{
+  position:relative;z-index:1;
+  padding:calc(var(--cell)*var(--padu));
+  display:grid;grid-template-columns:repeat(15,var(--cell));grid-template-rows:repeat(15,var(--cell));
+}
+#board::before{ /* 刻线外框 */
+  content:"";position:absolute;inset:calc(var(--cell)*.1);pointer-events:none;
+  border:1px solid rgba(75,42,12,.55);border-radius:calc(var(--cell)*.06);
+  box-shadow:0 1px 0 rgba(255,240,210,.55),inset 0 1px 0 rgba(255,240,210,.3);
+}
+#grid,#winsvg{position:absolute;left:calc(var(--cell)*var(--padu));top:calc(var(--cell)*var(--padu));width:calc(var(--cell)*15);height:calc(var(--cell)*15);overflow:visible;pointer-events:none}
+#grid{z-index:0}
+#winsvg{z-index:3}
+#grid line{stroke:#3a2412;stroke-width:1.25px;vector-effect:non-scaling-stroke;opacity:.82;shape-rendering:geometricPrecision}
+#grid line.edge{stroke-width:2.4px;opacity:.9}
+#grid .star{fill:#3a2412;opacity:.9}
+#grid .coord{font-family:var(--f-ui);font-size:.34px;fill:#5a3a1a;opacity:.62;font-weight:500}
+#winsvg line{
+  stroke:#d8402c;stroke-width:.17;stroke-linecap:round;opacity:.85;
+  stroke-dasharray:1;stroke-dashoffset:1;animation:draw .7s .25s ease-out forwards;
+  filter:drop-shadow(0 0 4px rgba(255,170,80,.9));
+}
+@keyframes draw{to{stroke-dashoffset:0}}
+
+.cell{position:relative;z-index:1;width:var(--cell);height:var(--cell);cursor:pointer}
+.stone{position:absolute;inset:6%;border-radius:50%;z-index:2;display:none}
+.cell.b .stone{
+  display:block;background:var(--g-b);
+  box-shadow:inset calc(var(--cell)*-.04) calc(var(--cell)*-.06) calc(var(--cell)*.1) rgba(255,255,255,.07),
+             calc(var(--cell)*.03) calc(var(--cell)*.05) calc(var(--cell)*.05) rgba(0,0,0,.5),
+             calc(var(--cell)*.07) calc(var(--cell)*.14) calc(var(--cell)*.18) rgba(35,18,4,.42);
+}
+.cell.w .stone{
+  display:block;background:var(--g-w);
+  box-shadow:inset calc(var(--cell)*-.04) calc(var(--cell)*-.06) calc(var(--cell)*.1) rgba(100,90,70,.3),
+             calc(var(--cell)*.03) calc(var(--cell)*.05) calc(var(--cell)*.05) rgba(0,0,0,.35),
+             calc(var(--cell)*.07) calc(var(--cell)*.14) calc(var(--cell)*.18) rgba(35,18,4,.36);
+}
+.cell.last .stone::after{ /* 朱砂点：最后一手 */
+  content:"";position:absolute;width:22%;height:22%;left:39%;top:39%;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#ff7a5c,#c2271c);box-shadow:0 0 6px rgba(226,70,40,.75);
+}
+.cell.drop .stone{animation:drop .3s cubic-bezier(.3,.7,.4,1)}
+@keyframes drop{0%{transform:translateY(calc(var(--cell)*-.3)) scale(1.22);opacity:0}55%{opacity:1}100%{transform:none}}
+.cell.win .stone{animation:glow 1.1s ease-in-out infinite alternate}
+.cell.win.drop .stone{animation:drop .3s cubic-bezier(.3,.7,.4,1),glow 1.1s .3s ease-in-out infinite alternate}
+@keyframes glow{from{filter:drop-shadow(0 0 3px rgba(255,205,100,.8))}to{filter:drop-shadow(0 0 12px rgba(255,190,60,1))}}
+
+@media (hover:hover){
+  #board.a1:not(.over) .cell:not(.b):not(.w):hover .stone{display:block;background:var(--g-b);opacity:.42}
+  #board.a2:not(.over) .cell:not(.b):not(.w):hover .stone{display:block;background:var(--g-w);opacity:.72}
+}
+#board.over .cell{cursor:default}
+
+/* 提示条：位于棋盘上方（棋盘之外），固定占位，出现/消失时不会挤动布局，也不会遮挡棋盘 */
+#toastbar{height:38px;margin-bottom:8px;display:flex;align-items:center;justify-content:center;pointer-events:none}
+#toast{
+  max-width:100%;padding:5px 20px;border-radius:7px;text-align:center;
+  font-family:var(--f-brush);font-size:20px;line-height:1.3;letter-spacing:.06em;color:#fbe9c9;
+  background:rgba(40,26,14,.92);box-shadow:0 4px 12px rgba(0,0,0,.3);
+  opacity:0;transform:translateY(4px);transition:opacity .2s,transform .2s;
+}
+#toast.show{opacity:1;transform:none}
+
+/* ───────── 玩家卡片 ───────── */
+.dev{
+  position:relative;cursor:pointer;width:100%;max-width:var(--panel);padding:14px 12px 10px;text-align:center;border-radius:10px;
+  background:linear-gradient(#fbf4e3,#f1e5c9);border:1px solid rgba(110,80,40,.5);
+  box-shadow:inset 0 0 0 3px #f7eed9,inset 0 0 0 4px rgba(110,80,40,.28),0 8px 18px rgba(70,45,15,.25);
+  transition:transform .2s,box-shadow .2s;
+}
+.dev:active{transform:scale(.99)}
+.dev.active{
+  transform:translateY(-3px);
+  box-shadow:inset 0 0 0 3px #f7eed9,inset 0 0 0 4px #b8863b,0 14px 26px rgba(70,45,15,.32),0 0 0 2px rgba(184,134,59,.55);
+}
+.jar{
+  position:relative;width:84px;height:84px;margin:0 auto 8px;border-radius:50%;
+  box-shadow:0 10px 14px rgba(40,22,6,.38),inset 0 0 0 2px rgba(0,0,0,.18);
+}
+.jar.jb{background:radial-gradient(circle at 34% 28%,#8a5a3a,#4a2a18 55%,#2a160b)}
+.jar.jw{background:radial-gradient(circle at 34% 28%,#f3dcae,#d4aa6c 55%,#a9803f)}
+.jar .lid{position:absolute;inset:11%;border-radius:50%;box-shadow:inset 0 3px 6px rgba(0,0,0,.4),0 1px 0 rgba(255,255,255,.25)}
+.jb .lid{background:radial-gradient(circle at 40% 34%,#6a4128,#3a2012)}
+.jw .lid{background:radial-gradient(circle at 40% 34%,#ecd09a,#c79d5e)}
+.jar .knob{position:absolute;left:50%;top:50%;width:34%;height:34%;transform:translate(-50%,-50%);border-radius:50%;box-shadow:1px 3px 5px rgba(0,0,0,.45)}
+.jb .knob{background:var(--g-b)}
+.jw .knob{background:var(--g-w)}
+.dev.turn .jar::after{
+  content:"";position:absolute;inset:-6px;border-radius:50%;border:2px solid rgba(196,150,60,.8);
+  animation:halo 1.8s ease-out infinite;
+}
+@keyframes halo{0%{transform:scale(.96);opacity:1}100%{transform:scale(1.22);opacity:0}}
+.dev .who{font-family:var(--f-brush);font-size:34px;line-height:1.1;letter-spacing:.1em;padding-left:.1em}
+.dev .dn{font-size:12px;color:var(--ink-soft);letter-spacing:.12em;margin-top:1px}
+.dev .st{margin-top:6px;font-size:14px;color:var(--ink-soft);min-height:20px}
+.dev.turn .st{color:var(--cinnabar);font-weight:700}
+.dev .tag{
+  display:inline-block;margin-top:4px;font-size:12px;padding:1px 12px;border-radius:10px;letter-spacing:.1em;
+  background:#ead6a6;color:#5b3d14;box-shadow:inset 0 0 0 1px rgba(150,110,50,.4);visibility:hidden;
+}
+.dev.active .tag{visibility:visible}
+
+/* 每个操作区：固定高度，内容横向 + 纵向都居中 */
+.acts{
+  margin-top:9px;border-top:1px dashed rgba(120,90,50,.45);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;
+  height:84px;padding:6px 0;text-align:center;
+}
+.acts button{
+  white-space:nowrap;
+  font-family:var(--f-ui);font-size:13px;font-weight:500;padding:5px 14px;border-radius:5px;letter-spacing:.06em;
+  border:1px solid rgba(110,75,35,.65);background:linear-gradient(#fbf1d8,#efdfba);color:#4a3217;cursor:pointer;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 2px 4px rgba(70,45,15,.18);
+  transition:transform .1s,filter .15s;
+}
+.acts button:hover:not(:disabled){filter:brightness(1.04);transform:translateY(-1px)}
+.acts button:active:not(:disabled){transform:translateY(1px)}
+.acts button:disabled{opacity:.38;cursor:not-allowed;box-shadow:none}
+.acts button.yes{background:linear-gradient(#5f9378,#3f6b57);border-color:#34594a;color:#fff}
+.acts button.no{background:linear-gradient(#c8574a,#a1352a);border-color:#8a2c23;color:#fff}
+.acts .resp{display:none;gap:8px;justify-content:center}
+.acts .msg{font-size:12px;color:var(--ink-soft);text-align:center;line-height:1.35}
+.acts .msg:empty{display:none}
+.acts .msg.hot{color:var(--cinnabar);font-weight:700}
+
+/* ───────── 宽屏：左右对称 ───────── */
+@media (min-width:1100px){
+  :root{--cell:min(64px,calc((100vw - 2*var(--panel) - 2*var(--gap) - 40px)/var(--T)),max(30px,calc((100vh - var(--ov))/var(--T))))}
+  #arena{
+    width:auto;grid-template-columns:var(--panel) auto var(--panel);grid-template-areas:"p1 board p2";
+    column-gap:var(--gap);align-items:center;
+  }
+  .dev{align-self:center}
+}
+/* 超宽屏：两侧挂一副对联（上联在右、下联在左） */
+@media (min-width:1500px){
+  :root{--cell:min(66px,calc((100vw - 2*var(--panel) - 2*var(--gap) - 2*(70px + var(--gap)) - 40px)/var(--T)),max(30px,calc((100vh - var(--ov))/var(--T))))}
+  #arena{grid-template-columns:70px var(--panel) auto var(--panel) 70px;grid-template-areas:"cl p1 board p2 cr"}
+  .cp{
+    display:flex;align-items:center;justify-content:center;writing-mode:vertical-rl;
+    font-family:var(--f-brush);font-size:40px;letter-spacing:.2em;color:rgba(40,28,16,.8);
+    text-shadow:0 1px 0 rgba(255,255,255,.5);padding:24px 12px;border-radius:3px;
+    background:linear-gradient(90deg,rgba(255,250,236,.6),rgba(247,238,215,.6));
+    border:1px solid rgba(110,80,40,.35);box-shadow:0 6px 14px rgba(70,45,15,.12);
+  }
+  .cp.cl{grid-area:cl}
+  .cp.cr{grid-area:cr}
+}
+
+/* ───────── 矮屏 / 手机 ───────── */
+@media (max-width:600px){
+  :root{--padu:.55;--slabu:.15}
+  #stage{padding:8px 6px 18px}
+  #head h1{font-size:min(40px,calc((var(--bw) - 96px)/9.6))}
+  #head{gap:10px}
+  #sub{display:none}
+  #plaque{min-height:68px;padding:5px 9px}
+  #plaque .side{gap:6px}
+  .nm{font-size:22px}
+  .num{font-size:34px}
+  .dot{width:16px;height:16px}
+  #info{min-width:0;padding:0 2px}
+  #info .main{font-size:22px;gap:6px}
+  #info .note{font-size:11px}
+  .seal{width:24px;height:24px;font-size:18px}
+  #reset{font-size:12px;padding:2px 12px 2px 15px}
+  #grid .coord{display:none}
+  #arena{column-gap:8px}
+  .dev{padding:10px 6px 8px}
+  .jar{width:56px;height:56px;margin-bottom:5px}
+  .dev .who{font-size:26px}
+  .dev .st{font-size:13px}
+  .acts{height:78px;padding:4px 0}
+  .acts button{font-size:12px;padding:4px 9px}
+  .acts .msg{font-size:11px}
+  #toastbar{height:32px;margin-bottom:6px}
+  #toast{font-size:16px;padding:4px 14px}
+}
+
+/* ───────── 音效开关（朱印） ───────── */
+#snd{
+  position:fixed;top:10px;right:12px;z-index:5;width:38px;height:38px;border-radius:50%;border:0;cursor:pointer;
+  font-family:var(--f-brush);font-size:22px;line-height:1;color:#fff0e0;
+  background:radial-gradient(circle at 35% 30%,#d2574a,#a3302a);
+  box-shadow:inset 0 0 0 2px rgba(255,225,205,.5),0 3px 8px rgba(120,30,20,.4);
+  transition:transform .15s,filter .2s,opacity .2s;
+}
+#snd:hover{filter:brightness(1.08)}
+#snd:active{transform:scale(.93)}
+#snd.off{background:radial-gradient(circle at 35% 30%,#aa9e89,#7d705c);box-shadow:inset 0 0 0 2px rgba(255,245,225,.35),0 3px 8px rgba(60,45,25,.3);opacity:.88}
+@media (max-width:600px){#snd{width:32px;height:32px;font-size:18px;top:6px;right:6px}}
+
+/* ───────── 案头对弈 · 实物感 ───────── */
+/* 光源在左上：边缘左上受光、投影落向右下；远处淡墨山影作底 */
+body::after{content:"";position:fixed;left:0;right:0;bottom:0;height:44vh;pointer-events:none;z-index:0;
+  background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%201200%20300%27%20preserveAspectRatio%3D%27none%27%3E%3Cdefs%3E%3Cfilter%20id%3D%27b%27%3E%3CfeGaussianBlur%20stdDeviation%3D%272.5%27/%3E%3C/filter%3E%3ClinearGradient%20id%3D%27g%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%270%27%20y2%3D%271%27%3E%3Cstop%20offset%3D%270%27%20stop-color%3D%27%236a5236%27%20stop-opacity%3D%27.17%27/%3E%3Cstop%20offset%3D%271%27%20stop-color%3D%27%236a5236%27%20stop-opacity%3D%270%27/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath%20filter%3D%27url%28%23b%29%27%20fill%3D%27url%28%23g%29%27%20opacity%3D%27.7%27%20d%3D%27M0%20300V170C90%20130%20150%2080%20240%20110S380%20170%20460%20120%20600%2040%20700%2090%20860%20160%20940%20110%201100%2070%201200%20130V300Z%27/%3E%3Cpath%20filter%3D%27url%28%23b%29%27%20fill%3D%27url%28%23g%29%27%20d%3D%27M0%20300V230C100%20200%20180%20160%20280%20190S440%20240%20540%20200%20720%20130%20820%20180%201020%20240%201200%20190V300Z%27/%3E%3C/svg%3E") center bottom/100% 100% no-repeat}
+
+/* 牌匾：楸木镶框 + 宣纸心 */
+#plaque{
+  border:6px solid transparent;border-radius:8px;padding:3px 14px;
+  background:linear-gradient(#fbf4e3,#f1e5c8) padding-box,linear-gradient(135deg,#84582f,#4b2d15 52%,#6e4826) border-box;
+  box-shadow:inset 0 0 0 3px #f7eed9,inset 0 0 0 4px rgba(110,80,40,.38),inset 0 5px 9px rgba(70,40,10,.16),
+             0 0 0 1px #2c190a,0 2px 0 #3a2210,0 12px 20px rgba(70,45,15,.3);
+}
+@media (max-width:600px){#plaque{border-width:4px;padding:3px 8px}}
+
+/* 玩家卡：立轴装裱——上下天地杆 + 绫边 */
+.dev{border-radius:3px;border-color:rgba(90,62,30,.55);
+  box-shadow:inset 0 0 0 4px #dccaa2,inset 0 0 0 5px rgba(110,80,40,.45),inset 0 0 0 6px #f8f0dc,0 12px 20px rgba(70,45,15,.28)}
+.dev.active{box-shadow:inset 0 0 0 4px #dccaa2,inset 0 0 0 5px #b8863b,inset 0 0 0 6px #f8f0dc,0 16px 28px rgba(70,45,15,.34),0 0 0 2px rgba(184,134,59,.55)}
+.dev::before,.dev::after{content:"";position:absolute;left:-6px;right:-6px;height:9px;border-radius:5px;z-index:2;pointer-events:none;
+  background:linear-gradient(#94683c,#5c391a 46%,#38200f);box-shadow:inset 0 1px 0 rgba(255,225,170,.45),0 3px 5px rgba(40,22,6,.35)}
+.dev::before{top:-5px}
+.dev::after{bottom:-5px}
+
+/* 棋罐：车木质感 */
+.jar{box-shadow:0 10px 14px rgba(40,22,6,.38),inset 0 0 0 2px rgba(0,0,0,.18),inset 0 -5px 8px rgba(0,0,0,.28),inset 0 3px 3px rgba(255,255,255,.18)}
+
+/* 棋盘：四周一圈深色边框，内沿一线受光 */
+#slab{box-shadow:
+  inset 0 0 0 1px rgba(255,238,200,.6),
+  inset 0 0 0 calc(var(--cell)*.24) rgba(92,50,16,.3),
+  inset 0 0 0 calc(var(--cell)*.255) rgba(255,234,190,.42),
+  0 1px 0 #c19250,0 2px 0 #bb8b47,0 3px 0 #b48440,0 4px 0 #ad7d3a,0 5px 0 #a67634,
+  0 6px 0 #9f6f2f,0 7px 0 #98682a,0 8px 0 #916225,
+  0 16px 22px rgba(45,25,8,.35),0 34px 60px rgba(45,25,8,.3)}
+
+/* 按键：有厚度，按下时压到底 */
+.acts button{box-shadow:inset 0 1px 0 rgba(255,255,255,.8),inset 0 -2px 0 rgba(120,85,40,.22),0 2px 0 rgba(100,68,30,.55),0 4px 6px rgba(70,45,15,.2)}
+.acts button:active:not(:disabled){transform:translateY(2px);box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 0 0 rgba(0,0,0,0)}
+#reset{box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 -2px 0 rgba(90,20,15,.35),0 2px 0 #7a231d,0 5px 8px rgba(120,30,20,.4)}
+#reset:active{transform:translateY(2px);box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 0 0 #7a231d}
+
+/* 标题落款：朱印 */
+#head h1{position:relative}
+#head h1::after{content:"弈";position:absolute;right:0;bottom:0;width:22px;height:22px;display:flex;align-items:center;justify-content:center;
+  font-size:15px;letter-spacing:0;line-height:1;text-shadow:none;color:#fff0e0;background:#b8322a;border-radius:3px;
+  box-shadow:inset 0 0 0 2px rgba(255,225,205,.5),0 2px 4px rgba(120,30,20,.35);transform:rotate(-5deg)}
+
+/* 落子：轻微回弹 + 涟漪 */
+@keyframes drop{0%{transform:translateY(calc(var(--cell)*-.28)) scale(1.18);opacity:0}50%{opacity:1}78%{transform:translateY(calc(var(--cell)*.012)) scale(.985)}100%{transform:none}}
+.cell.drop::before{content:"";position:absolute;inset:8%;border-radius:50%;border:1.5px solid rgba(255,246,220,.8);pointer-events:none;z-index:1;animation:ripple .6s .1s ease-out both}
+@keyframes ripple{from{transform:scale(.8);opacity:.7}to{transform:scale(1.8);opacity:0}}
+@media (hover:none){
+  #board.a1:not(.over) .cell:not(.b):not(.w):active .stone{display:block;background:var(--g-b);opacity:.45}
+  #board.a2:not(.over) .cell:not(.b):not(.w):active .stone{display:block;background:var(--g-w);opacity:.75}
+}
+button:focus-visible{outline:2px solid #b8863b;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+
+/* ───────── 棋盘更大：少留边、不占纵向空间、放宽上限 ───────── */
+:root{--padu:.62;--slabu:.2;--ov:158px;
+  --cell:min(72px,calc((100vw - 4px)/var(--T)),max(30px,calc((100vh - var(--ov))/var(--T))))}
+@media (min-height:1000px){:root{--ov:188px}}
+@media (max-width:600px){:root{--padu:.5;--slabu:.12}}
+@media (min-width:1100px){:root{--cell:min(88px,calc((100vw - 2*var(--panel) - 2*var(--gap) - 32px)/var(--T)),max(30px,calc((100vh - var(--ov))/var(--T))))}}
+@media (min-width:1500px){:root{--cell:min(96px,calc((100vw - 2*var(--panel) - 2*var(--gap) - 2*(70px + var(--gap)) - 32px)/var(--T)),max(30px,calc((100vh - var(--ov))/var(--T))))}}
+#stage{padding:8px 2px 14px}
+/* 提示条不再占位：浮在棋盘上沿的坐标区 */
+#toastbar{height:0;margin:0;position:relative;z-index:9}
+#toast{position:absolute;left:50%;top:calc(var(--cell)*.14);translate:-50% 0;width:max-content;max-width:calc(var(--bw) - 16px)}
+
+/* ───────── 对话：窄屏在顶部栏，宽屏在各自设备卡里，都常驻 ───────── */
+.cb{position:relative;display:flex;flex-direction:column;gap:6px}
+.cb::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;box-shadow:inset 0 0 0 2px #d8402c,0 0 0 3px rgba(216,64,44,.35)}
+.cb.ping::after{animation:ping 1.6s ease-out}
+@keyframes ping{0%,35%{opacity:1}100%{opacity:0}}
+#chat{width:var(--bw);margin-bottom:10px;padding:6px 10px 8px;border-radius:7px;
+  background:linear-gradient(#fbf4e3,#f1e5c8);border:1px solid rgba(90,62,30,.6);
+  box-shadow:inset 0 0 0 3px #f7eed9,inset 0 0 0 4px rgba(110,80,40,.3),0 6px 14px rgba(70,45,15,.2)}
+.cchat{display:none;margin-top:9px;padding-top:8px;border-top:1px dashed rgba(120,90,50,.45);text-align:left}
+.clog{height:78px;overflow-y:auto;overscroll-behavior:contain;padding:2px 2px 0;display:flex;flex-direction:column;gap:1px}
+.clog>:first-child{margin-top:auto}
+.clog .empty{margin:auto;color:var(--ink-soft);font-size:13px;letter-spacing:.12em;text-align:center}
+.ln{display:flex;align-items:baseline;gap:8px;padding:0 5px;border-radius:4px;font-size:15px;line-height:22px}
+.ln .dot,.who .dot{width:12px;height:12px;flex:none}
+.ln .dot{align-self:center}
+.ln .t{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.ln small{flex:none;font-size:11px;color:var(--ink-soft)}
+.ln.new{animation:newln 2.2s ease-out}
+@keyframes newln{from{background:rgba(216,64,44,.24)}to{background:rgba(216,64,44,0)}}
+.crow{display:flex;gap:6px;align-items:stretch}
+.who{display:flex;gap:4px;flex:none}
+.who button{display:inline-flex;align-items:center;gap:5px;height:36px;padding:0 10px;border-radius:6px;border:1px solid rgba(110,75,35,.45);
+  background:rgba(255,250,235,.5);color:var(--ink-soft);cursor:pointer;font:500 13px var(--f-ui)}
+.who button.on{background:#ead6a6;color:#3b2810;border-color:#b8863b;font-weight:700;box-shadow:0 0 0 2px rgba(184,134,59,.3)}
+.cin{flex:1;min-width:0;height:36px;padding:0 10px;border-radius:6px;border:1px solid rgba(110,75,35,.55);background:#fffaf0;color:var(--ink);
+  font:16px var(--f-ui);outline:0;box-shadow:inset 0 2px 3px rgba(70,45,15,.12)}
+.cin:focus{border-color:#b8863b;box-shadow:inset 0 2px 3px rgba(70,45,15,.12),0 0 0 2px rgba(184,134,59,.35)}
+.csend{flex:none;padding:0 14px;border:0;border-radius:6px;font:700 14px var(--f-ui);letter-spacing:.15em;color:#fff7ea;cursor:pointer;
+  background:linear-gradient(#c8493c,#a3302a);box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 2px 0 #7a231d}
+.csend:active{transform:translateY(2px);box-shadow:inset 0 1px 0 rgba(255,255,255,.2)}
+@media (max-width:600px){#chat{padding:5px 7px 7px}.who button{padding:0 7px}.csend{padding:0 11px}.ln{font-size:14.5px}}
+@media (min-width:1100px){
+  #chat{display:none}
+  .cchat{display:flex}
+  .cchat .clog{height:84px}
+  .cchat .ln{font-size:13.5px;line-height:20px;gap:6px;padding:0 3px}
+  .cchat .ln small{display:none}
+  .cchat .cin{height:32px;font-size:14px;padding:0 8px}
+  .cchat .csend{height:32px;padding:0 10px;font-size:13px;letter-spacing:.08em}
+}
+
+/* ───────── 瞬流联机模式 ───────── */
+#netbar{position:fixed;left:50%;top:6px;transform:translateX(-50%);z-index:60;padding:4px 14px;border-radius:14px;background:rgba(43,29,16,.88);color:#f6ead2;
+  font:600 13px var(--f-ui);letter-spacing:.06em;white-space:nowrap;max-width:calc(100vw - 96px);overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+#netbar.warn{background:#a8362a}
+body.net .dev{cursor:default}
+body.net .dev:active{transform:none}
+body.net .dev.peer .acts,body.net .dev.peer .cchat,body.net .dev.peer .tag{display:none!important}
+body.net #chat .who{display:none}
+body.net #stage{padding-top:34px}
+/* ===== 申请弹窗（屏幕正中，背景模糊） & 开局倒计时 ===== */
+#reqModal{position:fixed;inset:0;z-index:9999;display:none;align-items:center;justify-content:center;
+  background:rgba(30,20,8,.45);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+#reqModal.show{display:flex}
+#reqModal .card{width:min(86vw,360px);padding:26px 22px 20px;border-radius:14px;text-align:center;
+  background:#f6ecd2;border:2px solid #c4963c;box-shadow:0 14px 50px rgba(0,0,0,.45);animation:reqPop .22s ease-out}
+@keyframes reqPop{from{transform:scale(.85);opacity:0}to{transform:scale(1);opacity:1}}
+#reqModal .ttl{font-size:22px;font-weight:700;color:#a1352a;letter-spacing:.08em;margin-bottom:8px}
+#reqModal .txt{font-size:16px;color:#4a3318;margin-bottom:18px;line-height:1.5}
+#reqModal .btns{display:flex;gap:14px;justify-content:center}
+#reqModal button{font-size:17px;padding:10px 28px;border-radius:8px;border:1px solid;color:#fff;cursor:pointer}
+#reqModal button.yes{background:linear-gradient(#5f9378,#3f6b57);border-color:#34594a}
+#reqModal button.no{background:linear-gradient(#c8574a,#a1352a);border-color:#8a2c23}
+</style>
+</head>
+<body>
+<div id="reqModal"><div class="card"><div class="ttl"></div><div class="txt"></div><div class="btns"><button class="yes" type="button">同意</button><button class="no" type="button">拒绝</button></div></div></div>
+<button id="snd" type="button" aria-pressed="true">乐</button>
+<div id="netbar" hidden></div>
+<main id="stage">
+  <header id="head"><span class="rule"></span><h1>智斗五子棋<small>·文房雅趣</small></h1><span class="rule r"></span></header>
+  <div id="sub">黑白之间 · 方寸乾坤</div>
+
+  <section id="plaque">
+    <div class="side l"><i class="dot b"></i><span class="nm">黑</span><b class="num" id="s1">零</b></div>
+    <div id="info" aria-live="polite">
+      <div class="main"></div>
+      <div class="note"></div>
+      <button id="reset" type="button" hidden disabled>再来一局</button>
+    </div>
+    <div class="side r"><b class="num" id="s2">零</b><span class="nm">白</span><i class="dot w"></i></div>
+  </section>
+
+  <section id="chat" class="cb" aria-label="对话"></section>
+
+  <div id="arena">
+    <div class="cp cl">落子无悔大丈夫</div>
+    <aside class="dev" data-p="1" title="点击切换为黑方设备操作"></aside>
+    <div id="boardbox"><div id="toastbar"><div id="toast" role="status" aria-live="polite"></div></div><div id="slab"><div id="board"></div></div></div>
+    <aside class="dev" data-p="2" title="点击切换为白方设备操作"></aside>
+    <div class="cp cr">观棋不语真君子</div>
+  </div>
+</main>
+
+<script>
+/* ═══════════════════════════════════════════════════════════════
+   弈 · 音效引擎（纯 Web Audio 合成，无任何外部音频文件）
+   ───────────────────────────────────────────────────────────────
+   共用一套五声音阶（D 宫：D E F♯ A B），所以黑白两方无论怎么交替，
+   听起来都是和谐的——棋局本身就在“演奏”一首即兴的曲子。
+
+   黑 · 玄　古琴泛音 + 低沉的颂钵，温润、深邃，像松下听泉。
+            调式偏「羽」（暗），音区在中低段，混响厚而暗。
+   白 · 素　琉璃风铃 + 水晶钟，清亮、飘渺，像月下冰裂。
+            调式偏「宫」（明），音区在高段，混响长而亮，带乒乓回声。
+   ═══════════════════════════════════════════════════════════════ */
+const Sound = (() => {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  let ctx = null, master = null, noise = null, V = null;
+  let on = true;
+  try { on = localStorage.getItem("gomoku-sound") !== "off"; } catch(e) {}
+
+  // ───────── 音高 ─────────
+  const PENT  = [0, 2, 4, 7, 9];          // 五声音阶（相对 D）
+  const START = {1: 50, 2: 74};           // 黑：D3 起；白：D5 起（MIDI）
+  const mtof  = m => 440 * Math.pow(2, (m - 69) / 12);
+  // 第 i 级音（可超出范围，自动折回到可听音区）
+  const fr = (p, i) => {
+    let m = START[p] + PENT[((i % 5) + 5) % 5] + 12 * Math.floor(i / 5);
+    while (m > 98) m -= 12;
+    while (m < 36) m += 12;
+    return mtof(m);
+  };
+
+  // ───────── 基础设施 ─────────
+  const mkPan = v => {
+    if (ctx.createStereoPanner) {
+      const n = ctx.createStereoPanner();
+      n.pan.value = Math.max(-1, Math.min(1, v || 0));
+      return n;
+    }
+    return ctx.createGain();
+  };
+  const out = (p, pan) => { const n = mkPan(pan); n.connect(V[p]); return n; };
+  const now = () => ctx.currentTime + .015;
+
+  function env(g, t, a, peak, d){
+    g.gain.setValueAtTime(.0001, t);
+    g.gain.linearRampToValueAtTime(peak, t + a);
+    g.gain.exponentialRampToValueAtTime(.0001, t + a + d);
+  }
+  function osc(type, f, t0, t1){
+    const o = ctx.createOscillator();
+    o.type = type; o.frequency.setValueAtTime(f, t0);
+    o.start(t0); o.stop(t1);
+    return o;
+  }
+
+  // 程序化生成混响脉冲响应：随时间变暗的立体声噪声
+  function makeIR(sec, decay, a0, a1, pre){
+    const sr = ctx.sampleRate, n = Math.floor(sr * sec), b = ctx.createBuffer(2, n, sr);
+    const p0 = Math.floor(pre * sr);
+    for (let c = 0; c < 2; c++){
+      const d = b.getChannelData(c); let s = 0;
+      for (let i = 0; i < n; i++){
+        const t = i / n, a = a0 + (a1 - a0) * t;
+        s += a * ((Math.random() * 2 - 1) - s);
+        d[i] = i < p0 ? 0 : s * Math.pow(1 - t, decay) * Math.min(1, (i - p0) / (sr * .02));
+      }
+    }
+    return b;
+  }
+
+  // 一个“声部”＝ 干声 + 混响 + 乒乓回声
+  function makeVoice(o){
+    const input = ctx.createGain();
+    const dry = ctx.createGain(); dry.gain.value = o.dry;
+    input.connect(dry); dry.connect(master);
+
+    const conv = ctx.createConvolver(); conv.buffer = makeIR(o.rv.sec, o.rv.decay, o.rv.a0, o.rv.a1, o.rv.pre);
+    const wet = ctx.createGain(); wet.gain.value = o.wet;
+    input.connect(wet); wet.connect(conv); conv.connect(master);
+
+    const eg = ctx.createGain(); eg.gain.value = o.echo.send; input.connect(eg);
+    const dl = ctx.createDelay(2), dr = ctx.createDelay(2);
+    const lp = ctx.createBiquadFilter(), fb = ctx.createGain();
+    dl.delayTime.value = o.echo.t1; dr.delayTime.value = o.echo.t2;
+    lp.type = "lowpass"; lp.frequency.value = o.echo.cut; fb.gain.value = o.echo.fb;
+    eg.connect(dl); dl.connect(lp); lp.connect(dr); dr.connect(fb); fb.connect(dl);
+    const pl = mkPan(-.75), pr = mkPan(.75);
+    dl.connect(pl); dr.connect(pr); pl.connect(master); pr.connect(master);
+    pl.connect(conv); pr.connect(conv);   // 回声也进入混响，更空灵
+    return input;
+  }
+
+  function init(){
+    if (ctx) return true;
+    if (!AC) return false;
+    ctx = new AC();
+    master = ctx.createGain(); master.gain.value = .7;
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -18; comp.knee.value = 24; comp.ratio.value = 3.5;
+    comp.attack.value = .004; comp.release.value = .3;
+    const warm = ctx.createBiquadFilter(); warm.type = "highshelf"; warm.frequency.value = 3000; warm.gain.value = -4;
+    const soft = ctx.createBiquadFilter(); soft.type = "lowpass"; soft.frequency.value = 6200; soft.Q.value = .5;
+    master.connect(warm); warm.connect(soft); soft.connect(comp); comp.connect(ctx.destination);
+
+    noise = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 1.5), ctx.sampleRate);
+    const nd = noise.getChannelData(0);
+    for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+
+    V = {
+      // 黑：暗而厚的大厅，回声低沉缓慢
+      1: makeVoice({dry:.9,  wet:.4, rv:{sec:2.8, decay:2.8, a0:.3, a1:.03, pre:.025},
+                    echo:{send:.07, t1:.43, t2:.61, fb:.2, cut:900}}),
+      // 白：亮而长的穹顶，回声清脆如冰屑
+      2: makeVoice({dry:.75, wet:.44, rv:{sec:3.2, decay:2.6, a0:.5, a1:.10, pre:.018},
+                    echo:{send:.11, t1:.29, t2:.43, fb:.24, cut:3200}}),
+    };
+    return true;
+  }
+  function ready(){
+    if (!on || !init()) return false;
+    if (ctx.state === "suspended") ctx.resume();
+    return true;
+  }
+
+  // ───────── 乐器与质感 ─────────
+
+  // 触碰声：一小撮滤波噪声
+  function click(p, t, o = {}){
+    const dur = o.dur ?? .04;
+    const g = ctx.createGain(), bp = ctx.createBiquadFilter(), src = ctx.createBufferSource();
+    src.buffer = noise;
+    bp.type = o.type || "bandpass"; bp.frequency.value = o.freq || 1500; bp.Q.value = o.q || 1;
+    env(g, t, .0008, o.vel ?? .3, dur);
+    src.connect(bp); bp.connect(g); g.connect(out(p, o.pan));
+    src.start(t, Math.random() * 1.2, dur + .1);
+  }
+  // 闷响：快速下滑的正弦（木、石的“笃”）
+  function thock(p, t, f0, f1, vel, dur, pan){
+    const g = ctx.createGain(), s = osc("sine", f0, t, t + dur + .1);
+    s.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    env(g, t, .002, vel, dur);
+    s.connect(g); g.connect(out(p, pan));
+  }
+
+  // 古琴 · 拨弦：泛音丰富的起音，高频随时间迅速收拢，尾部带“吟猱”颤音
+  function pluck(p, t, f, o = {}){
+    const vel = o.vel ?? .6, dur = o.dur ?? 3, br = o.bright ?? 1;
+    const dst = out(p, o.pan);
+    const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.Q.value = .6;
+    lp.frequency.setValueAtTime(Math.min(6000, f * 6 * br), t);
+    lp.frequency.exponentialRampToValueAtTime(Math.max(350, f * 1.8), t + dur * .45);
+    lp.connect(dst);
+    const parts = [[1,1,1],[2,.45,.75],[3,.24,.55],[4,.16,.42],[5,.10,.32],[6.02,.06,.24],[8.04,.03,.16]];
+    parts.forEach(([r, a, d], i) => {
+      if (f * r > 12000) return;
+      const life = dur * d, g = ctx.createGain();
+      const s = osc("sine", f * r * 1.006, t, t + life + .2);
+      s.frequency.exponentialRampToValueAtTime(f * r, t + .09);      // 拨弦瞬间的张力下滑
+      env(g, t, .006 + i * .0015, vel * a, life);
+      s.connect(g); g.connect(lp);
+      if (i === 0 && o.vib){                                            // 吟：余音里慢慢浮现的颤动
+        const l = osc("sine", 5.2, t, t + life + .2), lg = ctx.createGain();
+        lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(o.vib, t + life * .55);
+        l.connect(lg); lg.connect(s.detune);
+      }
+    });
+    const bg = ctx.createGain(), b = osc("sine", f * .5, t, t + .9);   // 琴箱共鸣
+    env(bg, t, .008, vel * .2, .6); b.connect(bg); bg.connect(dst);
+  }
+
+  // 琉璃钟：非谐泛音 + 轻微失谐的“泛光”声部
+  function bell(p, t, f, o = {}){
+    const vel = o.vel ?? .5, dur = o.dur ?? 2.8;
+    const dst = out(p, o.pan);
+    const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = o.cut ?? 7000; lp.connect(dst);
+    const parts = [[1,1,1],[2,.26,.6],[3,.09,.38],[4.2,.04,.2]];
+    parts.forEach(([r, a, d]) => {
+      if (f * r > 12000) return;
+      const life = dur * d, g = ctx.createGain(), s = osc("sine", f * r, t, t + life + .1);
+      env(g, t, .005, vel * a, life);
+      s.connect(g); g.connect(lp);
+    });
+    const g2 = ctx.createGain(), s2 = osc("sine", f * 1.0035, t, t + dur * 1.2 + .2);
+    env(g2, t + .01, .02, vel * .45, dur * 1.2);          // 两声部拍频，产生缓慢的闪烁
+    s2.connect(g2); g2.connect(lp);
+    if (!o.soft) click(p, t, {freq: 4200, q: 1.2, vel: vel * .04, dur: .03, pan: o.pan});
+  }
+
+  const tone = (p, t, f, o) => p === 1 ? pluck(p, t, f, o) : bell(p, t, f, o);
+
+  // 颂钵：成对的近频泛音互相拍击，余韵绵长
+  function bowl(p, t, f, vel = .4, dur = 7, pan = 0){
+    const dst = out(p, pan);
+    [[1,1,1],[2.71,.5,.6],[5.15,.28,.4],[8.3,.14,.25]].forEach(([r, a, d]) => {
+      if (f * r > 12000) return;
+      for (const dt of [1, 1.0028]){
+        const life = dur * d, g = ctx.createGain(), s = osc("sine", f * r * dt, t, t + life + .3);
+        env(g, t, .01, vel * a * .5, life);
+        s.connect(g); g.connect(dst);
+      }
+    });
+    click(p, t, {freq: f * 3, q: 1.5, vel: vel * .25, dur: .04, pan});
+  }
+
+  // 古琴泛音：纯净、高远、一闪而过
+  function harm(t, f, vel, pan){
+    const g = ctx.createGain(), s = osc("sine", f, t, t + 4);
+    env(g, t, .005, vel, 3.4);
+    s.connect(g); g.connect(out(1, pan));
+  }
+
+  // 缓缓涌起的和声铺底
+  function pad(p, t, freqs, vel, dur){
+    const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 2400; lp.connect(out(p, 0));
+    freqs.forEach(f => {
+      for (const dt of [-5, 5]){
+        const g = ctx.createGain(), s = osc("sine", f, t, t + dur + .2);
+        s.detune.value = dt;
+        g.gain.setValueAtTime(.0001, t);
+        g.gain.linearRampToValueAtTime(vel / freqs.length, t + dur * .4);
+        g.gain.linearRampToValueAtTime(.0001, t + dur);
+        s.connect(g); g.connect(lp);
+      }
+    });
+  }
+
+  // 风铃碎光：随机洒落的高音
+  function sparkle(t, n, span, vel){
+    for (let k = 0; k < n; k++){
+      const i = 3 + Math.floor(Math.random() * 7);
+      bell(2, t + Math.random() * span, fr(2, i),
+           {vel: vel * (.6 + Math.random() * .8), dur: 1.8, pan: Math.random() * 1.6 - .8, soft: true});
+    }
+  }
+
+  // 倒带：一阵向上扫过的气流（用于“悔棋”被同意）
+  function rewind(p, t){
+    const g = ctx.createGain(), bp = ctx.createBiquadFilter(), src = ctx.createBufferSource();
+    src.buffer = noise; bp.type = "bandpass"; bp.Q.value = 2.2;
+    bp.frequency.setValueAtTime(p === 1 ? 300 : 700, t);
+    bp.frequency.exponentialRampToValueAtTime(p === 1 ? 2200 : 5200, t + .3);
+    g.gain.setValueAtTime(.0001, t);
+    g.gain.exponentialRampToValueAtTime(.2, t + .29);
+    g.gain.linearRampToValueAtTime(0, t + .32);
+    src.connect(bp); bp.connect(g); g.connect(out(p, 0));
+    src.start(t, Math.random(), .36);
+  }
+
+  // ───────── 对外事件 ─────────
+
+  // 落子：黑＝琴弦一拨；白＝琉璃一击。音高随落点而变（越靠上越高），左右决定声像。
+  // run：该子所形成的最长连线（3＝和声相随，≥4＝一串上行的碎光，预示杀机）
+  function drop(p, x, y, run = 1){
+    if (!ready()) return;
+    const t = now(), len = p === 1 ? 12 : 10;
+    let pos = (x + (14 - y)) / 28;
+    pos = Math.max(0, Math.min(1, .5 + (pos - .5) * 1.6));
+    const i = Math.round(pos * (len - 1));
+    const f = fr(p, i), pan = Math.max(-1, Math.min(1, (x / 14 - .5) * 1.3));
+    const vel = .88 + Math.random() * .12;
+
+    if (p === 1){
+      thock(1, t, 128, 78, .3, .11, pan);
+      click(1, t, {freq: 700, q: .9, vel: .14, dur: .05, pan});
+      pluck(1, t + .004, f, {vel: .5 * vel, dur: 2.4, pan, vib: 4});
+    } else {
+      thock(2, t, 440, 330, .1, .05, pan);
+      click(2, t, {freq: 2400, q: 1.2, vel: .08, dur: .03, pan});
+      bell(2, t + .002, f, {vel: .42 * vel, dur: 2.6, pan});
+      bell(2, t + .055, f * 2, {vel: .05, dur: 1, pan: -pan, soft: true});   // 对侧一点碎光
+    }
+    if (run === 3){
+      tone(p, t + .10, fr(p, i + 3), {vel: .2, dur: 2.4, pan: -pan * .6});
+    } else if (run >= 4){
+      [2, 3, 5, 7].forEach((k, j) =>
+        tone(p, t + .08 + j * .075, fr(p, i + k), {vel: .15 + j * .04, dur: 2.2 + j * .3, pan: pan * (1 - j * .5)}));
+    }
+  }
+
+  // 胜负
+  function win(p, q, delay = .35){
+    if (!ready()) return;
+    const t = now() + delay;
+    if (p === 1){
+      // 黑胜：古琴上行琶音 → 颂钵 → 高处泛音如星点落下
+      const seq = [0, 2, 4, 5, 7, 9, 10];
+      seq.forEach((k, j) => pluck(1, t + j * .17, fr(1, k), {vel: .4 + j * .03, dur: 3.4, pan: -.4 + j * .13, vib: 6}));
+      const te = t + seq.length * .17 + .08;
+      bowl(1, te, fr(1, 0), .55, 8, 0);
+      bowl(1, te + .02, fr(1, 3), .3, 7, .15);
+      pad(1, te, [fr(1, 0), fr(1, 3), fr(1, 5)], .14, 5);
+      [10, 12, 14, 15].forEach((k, j) => harm(te + .45 + j * .38, fr(1, k), .22, -.5 + j * .35));
+      tone(2, te + 1.5,  fr(2, 5), {vel: .14, dur: 2});      // 白方一声轻叹
+      tone(2, te + 1.85, fr(2, 3), {vel: .10, dur: 2.4});
+    } else {
+      // 白胜：琉璃风铃一路攀升 → 水晶和弦绽开 → 碎光漫天
+      const seq = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+      seq.forEach((k, j) => bell(2, t + j * .085, fr(2, k), {vel: .3 + j * .02, dur: 2.6, pan: -.6 + j * .13}));
+      const te = t + seq.length * .085 + .05;
+      [0, 3, 5, 6, 7].forEach((k, j) => bell(2, te + j * .035, fr(2, k), {vel: .3, dur: 5.5, pan: -.4 + j * .2}));
+      pad(2, te, [fr(2, 0), fr(2, 3), fr(2, 7)], .13, 5);
+      sparkle(te + .2, 8, 3, .1);
+      pluck(1, te + 1.6, fr(1, 7), {vel: .16, dur: 2.5});    // 黑方一声低叹
+      pluck(1, te + 1.95, fr(1, 4), {vel: .12, dur: 3});
+    }
+  }
+
+  // 和棋：黑白轮流应答，最后落在一个空五度上
+  function draw(){
+    if (!ready()) return;
+    const t = now() + .3, a = [3, 5, 7, 9], b = [0, 3, 5, 6];
+    for (let j = 0; j < 4; j++){
+      pluck(1, t + j * .5, fr(1, a[j]), {vel: .34, dur: 3, pan: -.4, vib: 5});
+      bell(2, t + j * .5 + .25, fr(2, b[j]), {vel: .3, dur: 3, pan: .4});
+    }
+    const te = t + 2.1;
+    bowl(1, te, fr(1, 0), .35, 7);
+    bell(2, te + .05, fr(2, 3), {vel: .32, dur: 6});
+    bell(2, te + .10, fr(2, 5), {vel: .26, dur: 6});
+  }
+
+  // 新局：一声低钵，先手方轻唤
+  function start(p){
+    if (!ready()) return;
+    const t = now(), idx = p === 1 ? [5, 7, 9] : [1, 3, 5];
+    bowl(1, t, fr(1, 0), .22, 5);
+    idx.forEach((k, j) => tone(p, t + .25 + j * .14, fr(p, k), {vel: .3, dur: j === 2 ? 3.4 : 2, vib: 5}));
+  }
+
+  // 申请：发起方的音色问一句（三两个音，停在未解决的音上，像一个问号）
+  const MOT = {
+    undo:  [[4, 2, 3],    [0, .17, .36]],
+    first: [[2, 4, 6],    [0, .14, .29]],
+    score: [[6, 3, 5, 1], [0, .15, .31, .52]],
+  };
+  function ask(p, kind){
+    if (!ready()) return;
+    const [ids, ts] = MOT[kind] || MOT.undo, t = now(), off = p === 1 ? 3 : 0;
+    ids.forEach((k, j) => {
+      const last = j === ids.length - 1;
+      tone(p, t + ts[j], fr(p, k + off), {vel: last ? .4 : .34, dur: last ? 3.4 : 2.2, pan: (j - 1) * .25, vib: 5});
+    });
+  }
+
+  // 同意：D–A–D，圆满解决（回答一个问号）
+  function accept(p, kind){
+    if (!ready()) return;
+    const q = p === 1 ? 2 : 1, off = p === 1 ? 5 : 0, qoff = q === 1 ? 5 : 0;
+    let t = now();
+    if (kind === "undo"){ rewind(p, t); t += .3; }
+    [[0, 0], [3, .12], [5, .26]].forEach(([k, d], j) =>
+      tone(p, t + d, fr(p, k + off), {vel: j === 2 ? .5 : .38, dur: j === 2 ? 4.2 : 2.2, vib: 6}));
+    if (p === 2) bell(2, t + .26, fr(2, 5) * 2, {vel: .12, dur: 2.5, soft: true});
+    if (kind === "first"){                                  // 先手交换：对方应声
+      tone(q, t + .5, fr(q, 5 + qoff), {vel: .3, dur: 3.2, vib: 5});
+    }
+    if (kind === "score"){                                  // 清零：黑白同声，一笔勾销
+      [[0, 0], [3, .12], [5, .26]].forEach(([k, d]) =>
+        tone(q, t + d + .015, fr(q, k + qoff), {vel: .28, dur: 3, vib: 5}));
+      bowl(1, t + .26, fr(1, 0), .22, 6);
+    }
+  }
+
+  // 拒绝：两个下行的轻音，温柔、闷一些，不刺耳
+  function reject(p){
+    if (!ready()) return;
+    const t = now(), off = p === 1 ? 5 : 0;
+    if (p === 1){
+      pluck(1, t,       fr(1, off + 3), {vel: .30, dur: 1.1, bright: .45});
+      pluck(1, t + .20, fr(1, off + 1), {vel: .26, dur: 1.6, bright: .35});
+      thock(1, t + .20, 120, 70, .2, .12);
+    } else {
+      bell(2, t,       fr(2, 3), {vel: .26, dur: 1.1, cut: 2400, soft: true});
+      bell(2, t + .20, fr(2, 1), {vel: .22, dur: 1.6, cut: 1800, soft: true});
+    }
+  }
+
+  // 撤销申请：一个渐隐的单音
+  function cancel(p){
+    if (!ready()) return;
+    tone(p, now(), fr(p, 3 + (p === 1 ? 5 : 0)), {vel: .22, dur: 1.4, soft: true});
+  }
+
+  // 无效操作：轻轻叩一下棋盘边
+  function error(p){
+    if (!ready()) return;
+    const t = now();
+    if (p === 1){
+      thock(1, t, 130, 85, .38, .12);
+      click(1, t, {freq: 420, q: .8, vel: .18, dur: .05});
+    } else {
+      thock(2, t, 260, 190, .22, .08);
+      click(2, t, {freq: 1800, q: 1, vel: .12, dur: .035});
+    }
+  }
+
+  // 切换设备：一声极轻的应和
+  function select(p){
+    if (!ready()) return;
+    const t = now();
+    if (p === 1) pluck(1, t, fr(1, 8), {vel: .2, dur: 1.2});
+    else bell(2, t, fr(2, 5), {vel: .16, dur: 1.4, soft: true});
+  }
+
+  // 打开声音时的问候
+  function chime(){
+    if (!ready()) return;
+    const t = now();
+    pluck(1, t, fr(1, 5), {vel: .4, dur: 2.6, vib: 5});
+    bell(2, t + .14, fr(2, 3), {vel: .34, dur: 3});
+    bell(2, t + .28, fr(2, 5), {vel: .3, dur: 3.6});
+  }
+
+  // 聊天：发言一声轻响，对方设备一声更轻的应和
+  function msg(p){
+    if (!ready()) return;
+    const t = now(), q = p === 1 ? 2 : 1;
+    tone(p, t, fr(p, p === 1 ? 7 : 4), {vel: .16, dur: 1.1, soft: true});
+    tone(q, t + .14, fr(q, q === 1 ? 9 : 6), {vel: .09, dur: 1, soft: true});
+  }
+
+  function unlock(){
+    if (!on) return;
+    if (init() && ctx.state === "suspended") ctx.resume();
+  }
+  function toggle(){
+    on = !on;
+    try { localStorage.setItem("gomoku-sound", on ? "on" : "off"); } catch(e) {}
+    if (on){
+      if (init()){
+        ctx.resume();
+        master.gain.cancelScheduledValues(ctx.currentTime);
+        master.gain.setTargetAtTime(.7, ctx.currentTime, .02);
+        chime();
+      }
+    } else if (ctx){
+      master.gain.cancelScheduledValues(ctx.currentTime);
+      master.gain.setTargetAtTime(0, ctx.currentTime, .06);
+    }
+  }
+
+  return {drop, win, draw, start, ask, accept, reject, cancel, error, select, msg, unlock, toggle, isOn: () => on};
+})();
+
+// 音效开关（右上角朱印）
+(() => {
+  const btn = document.getElementById("snd");
+  const sync = () => {
+    const on = Sound.isOn();
+    btn.classList.toggle("off", !on);
+    btn.textContent = on ? "乐" : "静";
+    btn.setAttribute("aria-pressed", String(on));
+    btn.title = on ? "音效：开（点击静音）" : "音效：关（点击开启）";
+  };
+  btn.onclick = e => { e.stopPropagation(); Sound.toggle(); sync(); };
+  sync();
+  // 浏览器要求先有用户手势才能出声：在任意一次按下时唤醒音频环境
+  addEventListener("pointerdown", () => Sound.unlock(), {capture: true});
+})();
+</script>
+
+<script>
+const SIZE = 15;
+const NAME = {1:"黑方", 2:"白方"};
+const $ = s => document.querySelector(s);
+const boardEl = $("#board");
+const infoMain = $("#info .main"), infoNote = $("#info .note");
+const resetEl = $("#reset");
+const toastEl = $("#toast");
+const winSvg = document.createElementNS("http://www.w3.org/2000/svg","svg");
+const devEls = {1:$('.dev[data-p="1"]'), 2:$('.dev[data-p="2"]')};
+
+let board, turn, over, winner, winLine, last, count;
+/* ── 瞬流联机适配 ──────────────────────────────────────────────
+   window.GomokuNet 由瞬流注入（电脑端 gomoku-preload.js / 安卓端 WebView 桥）。
+   有它 = 联机模式：本机只能操作自己的阵营，对方的操作通过 NET 收发；没有它 = 原来的单机双设备调试模式。
+   NET = { init:{side,turn,host,peerName,gid}, send(obj), onMessage(fn), ready() }
+   对局状态双方各存一份，靠“落子序号 n + 每 2 秒一次的状态校验 sy”保持一致；
+   万一出现分歧，以发起方（host）的棋盘为准整盘同步（st）。 */
+if(!window.GomokuNet && window.AndroidGomoku){
+  const A = window.AndroidGomoku; let inCb = null;
+  window.GomokuNet = {
+    init: JSON.parse(A.init()),
+    send: o => A.send(JSON.stringify(o)),
+    onMessage: cb => { inCb = cb; },
+    ready: () => A.ready()
+  };
+  window.__gmIn = o => { if(inCb) inCb(o); };
+}
+const NET = window.GomokuNet || null;
+const OTHER = p => p===1 ? 2 : 1;
+const netInfo = NET ? (NET.init || {}) : {};
+const mySide = NET ? (netInfo.side===2 ? 2 : 1) : 0;
+const isHost = NET ? !!netInfo.host : false;
+let gameNo = 0, peerGone = false, linkUp = true, peerSeen = Date.now(), verMis = 0;
+const netSend = d => { if(NET){ try{ NET.send(d); }catch(e){} } };
+let active = NET ? mySide : 1;       // 当前正在操作的虚拟设备：1=黑方设备，2=白方设备（联机模式固定为自己的阵营）
+const setActive = p => { if(!NET) active = p; };
+let justPlaced = null; // 刚落下的一子（用于落子动画，只播一次）
+let toastTimer = null;
+
+// 计分器：跨对局持续累计，只有“申请 + 对方同意”才会清零
+const score = {1:0, 2:0};
+let pending = null;                 // 重新计分申请：{from: 1|2}，没有则为 null
+const notice = {1:"", 2:""};        // 各设备上的临时提示
+const noticeTimer = {};
+
+// 悔棋：记录每一步，申请需对方同意
+let moves = [];                     // 落子历史 [{x,y,p}]
+let undoReq = null;                 // 悔棋申请：{from: 1|2}，没有则为 null
+
+// 先手：每局开始随机决定谁先落子；开局前（还没人落子）可申请先手，需对方同意
+let firstReq = null;                // 先手申请：{from: 1|2}
+let startNote = "";                 // 开局说明：随机先手 / 先手已交换
+const canFirst = p => !over && count===0 && turn!==p;  // 还没开始下，且自己不是先手
+const canUndo = p => !over && moves.some(m=>m.p===p);   // 自己至少下过一步且对局未结束
+
+// 中文数字（比分用）
+const DIG = "零一二三四五六七八九";
+const cn = n => n<10 ? DIG[n]
+  : n<20 ? "十"+(n%10 ? DIG[n%10] : "")
+  : n<100 ? DIG[Math.floor(n/10)]+"十"+(n%10 ? DIG[n%10] : "")
+  : String(n);
+
+// 撤回到“申请方上一次落子之前”，轮到申请方重下
+function doUndo(from){
+  while(moves.length){
+    const m = moves.pop();
+    board[m.y][m.x] = 0;
+    count--;
+    if(m.p===from) break;
+  }
+  turn = from;
+  last = moves.length ? moves[moves.length-1] : null;
+  winLine = [];
+  justPlaced = null;
+  if(!moves.length) startNote = "悔棋后重下首子";
+}
+function notify(p, text, ms=2500){
+  notice[p] = text;
+  clearTimeout(noticeTimer[p]);
+  noticeTimer[p] = setTimeout(()=>{ notice[p] = ""; render(); }, ms);
+}
+
+const rand12 = () => { try{ return (crypto.getRandomValues(new Uint8Array(1))[0] & 1) ? 1 : 2; }catch(e){ return Math.random()<0.5 ? 1 : 2; } };
+let lockUntil = 0, lockTimer = 0;
+const lockLeft = () => Math.max(0, Math.ceil((lockUntil - Date.now())/1000));
+function startLock(){
+  clearInterval(lockTimer);
+  lockUntil = NET ? Date.now()+5000 : 0;
+  if(lockUntil) lockTimer = setInterval(()=>{ render(); if(!lockLeft()) clearInterval(lockTimer); }, 250);
+}
+function newGame(t, g){
+  board = Array.from({length:SIZE},()=>Array(SIZE).fill(0)); // 0空 1黑 2白
+  turn = (t===1||t===2) ? t : rand12();   // 随机先手（联机时由发起新局的一方决定并告知对方）
+  gameNo = Number.isInteger(g) ? g : gameNo+1;
+  over = false; winner = 0; winLine = []; last = null; count = 0; justPlaced = null;
+  moves = []; undoReq = null; firstReq = null; startNote = "随机先手";
+  ["u1","u2","f1","f2"].forEach(k=>{ notice[k] = ""; clearTimeout(noticeTimer[k]); });
+  setActive(turn);   // 默认切到先手方的设备（联机模式不切换）
+  startLock();
+  render();
+}
+
+// ───────── 玩家卡片 ─────────
+const devHTML = p => `
+  <div class="jar ${p===1?"jb":"jw"}"><i class="lid"></i><i class="knob"></i></div>
+  <div class="who">${p===1?"执黑":"执白"}</div>
+  <div class="dn">${NAME[p]}设备</div>
+  <div class="st"></div>
+  <span class="tag">当前操作</span>
+  <div class="acts u"><button class="ureq">申请悔棋</button><div class="resp"><button class="yes">同意</button><button class="no">拒绝</button></div><div class="msg"></div></div>
+  <div class="acts f"><button class="freq">申请先手</button><div class="resp"><button class="yes">同意</button><button class="no">拒绝</button></div><div class="msg"></div></div>
+  <div class="acts s"><button class="req">申请重新计分</button><div class="resp"><button class="yes">同意</button><button class="no">拒绝</button></div><div class="msg"></div></div>`;
+for(const p of [1,2]) devEls[p].innerHTML = devHTML(p);
+
+// ───────── 棋盘：木纹由 CSS 负责，线条/星位/坐标由 SVG 绘制 ─────────
+const stars = [[3,3],[3,11],[11,3],[11,11],[7,7]];
+function gridSVG(){
+  const a = .5, b = SIZE-.5, L = "ABCDEFGHIJKLMNO";
+  let g = "";
+  for(let i=0;i<SIZE;i++){
+    const o = i+.5, e = (i===0||i===SIZE-1) ? ' class="edge"' : "";
+    g += `<line${e} x1="${a}" y1="${o}" x2="${b}" y2="${o}"/><line${e} x1="${o}" y1="${a}" x2="${o}" y2="${b}"/>`;
+  }
+  for(const [x,y] of stars) g += `<circle class="star" cx="${x+.5}" cy="${y+.5}" r=".12"/>`;
+  for(let i=0;i<SIZE;i++){
+    const o = i+.5, n = SIZE-i;
+    g += `<text class="coord" x="${o}" y="-.1" text-anchor="middle">${L[i]}</text>`
+       + `<text class="coord" x="${o}" y="${SIZE+.44}" text-anchor="middle">${L[i]}</text>`
+       + `<text class="coord" x="-.16" y="${o+.12}" text-anchor="end">${n}</text>`
+       + `<text class="coord" x="${SIZE+.16}" y="${o+.12}" text-anchor="start">${n}</text>`;
+  }
+  return g;
+}
+const gridEl = document.createElementNS("http://www.w3.org/2000/svg","svg");
+gridEl.id = "grid"; gridEl.setAttribute("viewBox",`0 0 ${SIZE} ${SIZE}`); gridEl.setAttribute("aria-hidden","true");
+gridEl.innerHTML = gridSVG();
+boardEl.appendChild(gridEl);
+
+const cells = [];
+for(let y=0;y<SIZE;y++){
+  cells[y] = [];
+  for(let x=0;x<SIZE;x++){
+    const c = document.createElement("div");
+    c.className = "cell";
+    c.innerHTML = '<div class="stone"></div>';
+    c.onclick = ()=>clickCell(x,y);
+    boardEl.appendChild(c);
+    cells[y][x] = c;
+  }
+}
+winSvg.id = "winsvg"; winSvg.setAttribute("viewBox",`0 0 ${SIZE} ${SIZE}`); winSvg.setAttribute("aria-hidden","true");
+boardEl.appendChild(winSvg);
+
+// 切换虚拟设备
+for(const p of [1,2]){
+  devEls[p].onclick = ()=>{ if(NET) return; if(active!==p) Sound.select(p); active = p; render(); };
+}
+
+// 落子请求：由“当前操作设备”发出，服务端（这里）校验
+function clickCell(x,y){
+  if(NET && peerGone){ Sound.error(active); flashError("对方已离开，本局无法继续"); return; }
+  if(over){ Sound.error(active); flashError("本局已结束，点「再来一局」开新局"); return; }
+  if(NET && count===0 && lockLeft()){ Sound.error(active); flashError(`开局准备中，${lockLeft()}秒后才能落子（可先申请先手）`); return; }
+  if(active !== turn){ Sound.error(active); flashError(NET ? "还没轮到你，请等对方落子" : `${NAME[active]}设备：还没轮到你`); return; }
+  if(board[y][x] !== 0){ Sound.error(active); flashError("这里已经有棋子了"); return; }
+  const n = moves.length;
+  place(x,y,active);
+  netSend({k:"mv", x, y, n});
+}
+
+// 落子（本机点的、对方发来的都走这里）
+function place(x,y,p){
+  board[y][x] = p;
+  last = {x,y};
+  justPlaced = {x,y};
+  count++;
+  moves.push({x,y,p});
+  if(undoReq){   // 有人落子，未处理的悔棋申请自动作废
+    const from = undoReq.from;
+    undoReq = null;
+    if(from===p) notify("u"+OTHER(p), "对方已取消悔棋申请");
+    else notify("u"+from, "对方已落子，悔棋申请作废");
+  }
+  if(firstReq){   // 先手方直接落子了，先手申请作废
+    notify("f"+firstReq.from, "对方已先落子，申请作废");
+    firstReq = null;
+  }
+  const line = findWin(x,y,p);
+  Sound.drop(p, x, y, line ? 1 : runLen(x,y,p));
+  if(line){
+    over = true; winner = p; winLine = line;
+    score[winner]++;
+    popScore(winner);
+    Sound.win(winner, OTHER(winner));
+  } else if(count === SIZE*SIZE){
+    over = true; winner = 0;
+    Sound.draw();
+  } else {
+    turn = OTHER(turn);
+  }
+  render();
+}
+
+function popScore(p){
+  const el = document.getElementById("s"+p);
+  el.classList.add("pop");
+  setTimeout(()=>el.classList.remove("pop"), 400);
+}
+
+// ===== 三类“申请 → 对方同意/拒绝”：重新计分(s)、悔棋(u)、先手(f) =====
+// act.xx(p)：p 这一方执行动作；返回要广播给对方的消息种类，没生效返回 null。本机点按钮、对方发来的消息都走这里。
+const act = {
+  sr(p){   // 重新计分：申请 / 撤销自己的申请
+    if(pending && pending.from===p){ pending = null; notify(OTHER(p), "对方已取消申请"); Sound.cancel(p); return "sc"; }
+    if(!pending && (score[1]||score[2])){ pending = {from:p}; Sound.ask(p,"score"); return "sr"; }
+    return null;
+  },
+  sa(p){
+    if(!pending || pending.from===p) return null;
+    pending = null; score[1] = score[2] = 0;
+    Sound.accept(p,"score");
+    notify(1, "比分已重置"); notify(2, "比分已重置");
+    return "sa";
+  },
+  sn(p){
+    if(!pending || pending.from===p) return null;
+    const from = pending.from; pending = null;
+    notify(from, "对方拒绝了重新计分", 3000);
+    Sound.reject(p);
+    notify(p, "已拒绝，比分继续累计");
+    return "sn";
+  },
+  ur(p){   // 悔棋
+    if(undoReq && undoReq.from===p){ undoReq = null; notify("u"+OTHER(p), "对方已取消悔棋申请"); Sound.cancel(p); return "uc"; }
+    if(!undoReq && canUndo(p)){ undoReq = {from:p}; Sound.ask(p,"undo"); return "ur"; }
+    return null;
+  },
+  ua(p){
+    if(!undoReq || undoReq.from===p || over) return null;
+    const from = undoReq.from; undoReq = null;
+    doUndo(from); setActive(from);
+    Sound.accept(p,"undo");
+    notify("u"+from, "对方同意了悔棋，请重新落子");
+    notify("u"+p, "已同意悔棋");
+    return "ua";
+  },
+  un(p){
+    if(!undoReq || undoReq.from===p) return null;
+    const from = undoReq.from; undoReq = null;
+    notify("u"+from, "对方拒绝了悔棋", 3000);
+    Sound.reject(p);
+    notify("u"+p, "已拒绝悔棋");
+    return "un";
+  },
+  fr(p){   // 先手
+    if(firstReq && firstReq.from===p){ firstReq = null; notify("f"+OTHER(p), "对方已取消先手申请"); Sound.cancel(p); return "fc"; }
+    if(!firstReq && canFirst(p)){ firstReq = {from:p}; Sound.ask(p,"first"); return "fr"; }
+    return null;
+  },
+  fa(p){
+    if(!firstReq || firstReq.from===p || count!==0 || over) return null;
+    const from = firstReq.from; firstReq = null;
+    turn = from;
+    startNote = `经${NAME[from]}申请，先手已交换`; setActive(from);
+    Sound.accept(p,"first");
+    notify("f"+from, "对方同意，你先手");
+    notify("f"+p, "已同意，对方先手");
+    return "fa";
+  },
+  fn(p){
+    if(!firstReq || firstReq.from===p) return null;
+    const from = firstReq.from; firstReq = null;
+    notify("f"+from, "对方拒绝了先手申请", 3000);
+    Sound.reject(p);
+    notify("f"+p, "已拒绝，先手不变");
+    return "fn";
+  }
+};
+for(const p of [1,2]){
+  // 点设备内的按钮，是该设备自己在操作，不切换“当前操作设备”
+  const bind = (cls, req, yes, no, withN) => {
+    const box = devEls[p].querySelector(".acts."+cls);
+    box.onclick = e=>e.stopPropagation();
+    const fire = (fn, withCount) => {
+      if(NET && (p!==mySide || peerGone)) return;
+      const n = moves.length, k = act[fn](p);
+      if(k){ const d = {k}; if(withCount) d.n = n; netSend(d); }
+      render();
+    };
+    box.querySelector("."+req).onclick = ()=>fire(cls+"r", cls!=="s");
+    box.querySelector(".yes").onclick = ()=>fire(cls+"a", cls==="u");
+    box.querySelector(".no").onclick = ()=>fire(cls+"n", false);
+  };
+  bind("s","req"); bind("u","ureq"); bind("f","freq");
+}
+
+// 错误提示：浮在棋盘上方，不挤占布局
+function flashError(msg){
+  toastEl.textContent = msg;
+  toastEl.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>toastEl.classList.remove("show"), 1600);
+}
+
+// 经过 (x,y) 的最长连续同色棋子数（音效用：三连有和声，四连有上行碎光）
+function runLen(x,y,color){
+  let best = 1;
+  for(const [dx,dy] of [[1,0],[0,1],[1,1],[1,-1]]){
+    let n = 1;
+    for(const s of [1,-1]){
+      for(let i=1;i<SIZE;i++){
+        const nx = x+dx*i*s, ny = y+dy*i*s;
+        if(nx<0||nx>=SIZE||ny<0||ny>=SIZE||board[ny][nx]!==color) break;
+        n++;
+      }
+    }
+    best = Math.max(best,n);
+  }
+  return best;
+}
+
+// 返回连成五子（或更多）的格子，没有则返回 null
+function findWin(x,y,color){
+  for(const [dx,dy] of [[1,0],[0,1],[1,1],[1,-1]]){
+    const line = [[x,y]];
+    for(const s of [1,-1]){
+      for(let i=1;i<SIZE;i++){
+        const nx = x+dx*i*s, ny = y+dy*i*s;
+        if(nx<0||nx>=SIZE||ny<0||ny>=SIZE||board[ny][nx]!==color) break;
+        line.push([nx,ny]);
+      }
+    }
+    if(line.length>=5) return line;
+  }
+  return null;
+}
+
+function setHTML(el, html){ if(el._h!==html){ el._h = html; el.innerHTML = html; } }
+
+function render(){
+  const win = new Set(winLine.map(([x,y])=>x+","+y));
+  for(let y=0;y<SIZE;y++){
+    for(let x=0;x<SIZE;x++){
+      const v = board[y][x];
+      cells[y][x].className =
+        "cell" + (v===1?" b":v===2?" w":"") +
+        (last&&last.x===x&&last.y===y?" last":"") +
+        (justPlaced&&justPlaced.x===x&&justPlaced.y===y?" drop":"") +
+        (win.has(x+","+y)?" win":"");
+    }
+  }
+  justPlaced = null;
+  boardEl.className = `a${active}` + (over?" over":"");
+
+  // 获胜连线（一笔朱砂）：只在内容变化时重建，避免动画被重复触发
+  const pts = [...winLine].sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+  const wkey = pts.length ? `${pts[0]}|${pts[pts.length-1]}` : "";
+  if(winSvg._k !== wkey){
+    winSvg._k = wkey;
+    winSvg.innerHTML = pts.length
+      ? `<line pathLength="1" x1="${pts[0][0]+.5}" y1="${pts[0][1]+.5}" x2="${pts[pts.length-1][0]+.5}" y2="${pts[pts.length-1][1]+.5}"/>`
+      : "";
+  }
+
+  // 顶部状态
+  if(over){
+    setHTML(infoMain, winner ? `<span class="seal">胜</span>${NAME[winner]}获胜` : `<span class="seal">和</span>平局`);
+    infoNote.style.display = "none";
+  } else {
+    setHTML(infoMain, `<i class="dot ${turn===1?"b":"w"}"></i>${NAME[turn]}${count===0?"先手":"回合"}`);
+    infoNote.style.display = "";
+    infoNote.textContent = count===0 ? (lockLeft() ? `（${startNote} · ${lockLeft()}秒后开始，可申请先手）` : `（${startNote}）`) : "";
+  }
+  resetEl.hidden = !over;
+  resetEl.disabled = !over;   // 只有对局结束后才能重新开局
+
+  // 两台虚拟设备
+  for(const p of [1,2]){
+    const el = devEls[p];
+    el.classList.toggle("active", p===active);
+    el.classList.toggle("turn", !over && p===turn);
+    el.querySelector(".st").textContent = over
+      ? (winner===0 ? "平局" : winner===p ? "你赢了" : "你输了")
+      : (p===turn ? "轮到你落子" : "等待对方…");
+  }
+
+  // 对方发来的申请 → 屏幕正中醒目弹窗
+  if(NET){
+    let k = "", txt = "";
+    if(undoReq && undoReq.from!==mySide){ k="u"; txt="对方申请悔棋，是否同意？"; }
+    else if(firstReq && firstReq.from!==mySide){ k="f"; txt="对方申请先手，是否同意？"; }
+    else if(pending && pending.from!==mySide){ k="s"; txt="对方申请重新计分，是否同意？"; }
+    const m = $("#reqModal");
+    if(k && !peerGone){
+      m.dataset.k = k;
+      m.querySelector(".ttl").textContent = "收到对方申请";
+      m.querySelector(".txt").textContent = txt;
+      if(!m.classList.contains("show")){ m.classList.add("show"); try{ Sound.msg(mySide); }catch(e){} }
+    } else m.classList.remove("show");
+  }
+
+  // 计分器
+  if(typeof chatSync==="function") chatSync();
+  $("#s1").textContent = cn(score[1]);
+  $("#s2").textContent = cn(score[2]);
+
+  for(const p of [1,2]){
+    // 重新计分申请
+    const acts = devEls[p].querySelector(".acts.s");
+    const req = acts.querySelector(".req");
+    const resp = acts.querySelector(".resp");
+    const msg = acts.querySelector(".msg");
+    const mine = pending && pending.from===p;
+    const theirs = pending && pending.from!==p;
+    req.style.display = theirs ? "none" : "";
+    resp.style.display = theirs ? "flex" : "none";
+    req.textContent = mine ? "取消申请" : "申请重新计分";
+    req.disabled = !mine && !pending && !(score[1]||score[2]);  // 0:0 时无需重置
+    msg.classList.remove("hot");
+    if(theirs){ msg.textContent = "对方申请重新计分，是否同意？"; msg.classList.add("hot"); }
+    else if(mine){ msg.textContent = "等待对方同意…"; }
+    else { msg.textContent = notice[p]; }
+
+    // 悔棋申请
+    const ub = devEls[p].querySelector(".acts.u");
+    const ureq = ub.querySelector(".ureq");
+    const uresp = ub.querySelector(".resp");
+    const umsg = ub.querySelector(".msg");
+    const umine = undoReq && undoReq.from===p;
+    const utheirs = undoReq && undoReq.from!==p;
+    ureq.style.display = utheirs ? "none" : "";
+    uresp.style.display = utheirs ? "flex" : "none";
+    ureq.textContent = umine ? "取消悔棋" : "申请悔棋";
+    ureq.disabled = !umine && (!!undoReq || !canUndo(p));
+    umsg.classList.remove("hot");
+    if(utheirs){ umsg.textContent = "对方申请悔棋，是否同意？"; umsg.classList.add("hot"); }
+    else if(umine){ umsg.textContent = "等待对方同意…"; }
+    else { umsg.textContent = notice["u"+p] || ""; }
+
+    // 先手申请
+    const fb = devEls[p].querySelector(".acts.f");
+    const freq = fb.querySelector(".freq");
+    const fresp = fb.querySelector(".resp");
+    const fmsg = fb.querySelector(".msg");
+    const fmine = firstReq && firstReq.from===p;
+    const ftheirs = firstReq && firstReq.from!==p;
+    freq.style.display = ftheirs ? "none" : "";
+    fresp.style.display = ftheirs ? "flex" : "none";
+    freq.textContent = fmine ? "取消先手申请" : "申请先手";
+    freq.disabled = !fmine && (!!firstReq || !canFirst(p));
+    fmsg.classList.remove("hot");
+    if(ftheirs){ fmsg.textContent = "对方申请先手，是否同意？"; fmsg.classList.add("hot"); }
+    else if(fmine){ fmsg.textContent = "等待对方同意…"; }
+    else { fmsg.textContent = notice["f"+p] || ""; }
+  }
+}
+
+resetEl.onclick = ()=>{
+  if(!over) return;
+  if(NET){
+    if(peerGone){ flashError("对方已离开，请重新发起邀请"); return; }
+    const t = rand12(), g = gameNo+1;
+    newGame(t, g); Sound.start(turn);
+    netSend({k:"ng", t, g});
+    return;
+  }
+  newGame(); Sound.start(turn);
+};
+
+/* ═══════════ 联机：收发、校验、重连 ═══════════ */
+const inBoard = (x,y) => Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&x<SIZE&&y>=0&&y<SIZE;
+const mh = () => moves.reduce((h,m)=>(Math.imul(h,31)+m.p*256+m.y*16+m.x)>>>0, 7);
+const sigOf = () => [gameNo,moves.length,mh(),turn,over?1:0,winner,score[1],score[2],undoReq?undoReq.from:0,firstReq?firstReq.from:0,pending?pending.from:0].join(",");
+const snapshot = () => ({k:"st", g:gameNo, m:moves.map(m=>[m.x,m.y,m.p]), t:turn, o:over?1:0, w:winner, a:score[1], b:score[2],
+  u:undoReq?undoReq.from:0, f:firstReq?firstReq.from:0, r:pending?pending.from:0});
+function loadSnapshot(s){
+  board = Array.from({length:SIZE},()=>Array(SIZE).fill(0));
+  moves = []; count = 0;
+  for(const [x,y,p] of (s.m||[])){ if(inBoard(x,y) && (p===1||p===2) && !board[y][x]){ board[y][x] = p; moves.push({x,y,p}); count++; } }
+  gameNo = s.g|0; turn = s.t===2?2:1; over = !!s.o; winner = s.w===1||s.w===2 ? s.w : 0;
+  score[1] = s.a|0; score[2] = s.b|0;
+  undoReq = s.u ? {from:s.u} : null; firstReq = s.f ? {from:s.f} : null; pending = s.r ? {from:s.r} : null;
+  last = moves.length ? moves[moves.length-1] : null;
+  winLine = (over && winner && last) ? (findWin(last.x,last.y,winner)||[]) : [];
+  justPlaced = null; startNote = "已与对方同步";
+  render();
+}
+function setBar(){
+  const bar = $("#netbar");
+  bar.hidden = false;
+  let warn = false, t = `联机对局 · 你执${NAME[mySide]} · 对手：${netInfo.peerName||"对方"}`;
+  if(peerGone){ t = "对方已离开对局"; warn = true; }
+  else if(!linkUp || Date.now()-peerSeen > 9000){ t = "与对方失去联系，正在等待重连…"; warn = true; }
+  if(bar._t !== t){ bar._t = t; bar.textContent = t; }
+  bar.classList.toggle("warn", warn);
+}
+function onPeer(d){
+  if(!d || typeof d.k !== "string") return;
+  const q = OTHER(mySide);
+  if(d.k==="_link"){ linkUp = !!d.up; if(linkUp){ verMis = 1; netSend({k:"sy", s:sigOf()}); } setBar(); return; }
+  if(d.k==="_gone"){ peerGone = true; setBar(); render(); return; }
+  peerSeen = Date.now();
+  if(peerGone){ peerGone = false; }
+  switch(d.k){
+    case "mv":
+      if(over || turn!==q || d.n!==moves.length || !inBoard(d.x,d.y) || board[d.y][d.x]) return;
+      place(d.x,d.y,q); break;
+    case "sr": if(!(pending && pending.from===q)) act.sr(q); break;
+    case "sc": if(pending && pending.from===q) act.sr(q); break;
+    case "sa": act.sa(q); break;
+    case "sn": act.sn(q); break;
+    case "ur": if(d.n===moves.length && !(undoReq && undoReq.from===q)) act.ur(q); break;
+    case "uc": if(undoReq && undoReq.from===q) act.ur(q); break;
+    case "ua": if(d.n===moves.length) act.ua(q); break;
+    case "un": act.un(q); break;
+    case "fr": if(d.n===moves.length && !(firstReq && firstReq.from===q)) act.fr(q); break;
+    case "fc": if(firstReq && firstReq.from===q) act.fr(q); break;
+    case "fa": act.fa(q); break;
+    case "fn": act.fn(q); break;
+    case "ng":
+      if(d.g>gameNo || (d.g===gameNo && !isHost && moves.length===0)){ newGame(d.t, d.g); Sound.start(turn); }
+      break;
+    case "ch": chat.push(q, String(d.x||"").slice(0,200)); break;
+    case "sy":
+      if(d.s !== sigOf()){
+        if(++verMis >= 2){ verMis = 0; if(isHost) netSend(snapshot()); else netSend({k:"rs"}); }
+      } else verMis = 0;
+      break;
+    case "rs": if(isHost) netSend(snapshot()); break;
+    case "st": if(!isHost) loadSnapshot(d); break;
+  }
+  setBar();
+  render();
+}
+
+{
+  const m = $("#reqModal");
+  const go = cls => m.querySelector("."+cls).onclick = e=>{
+    const k = m.dataset.k; if(!k || !NET) return;
+    m.classList.remove("show");
+    devEls[mySide].querySelector(".acts."+k+" ."+cls).click();
+  };
+  go("yes"); go("no");
+}
+if(NET){
+  document.body.classList.add("net");
+  document.title = `智斗五子棋·文房雅趣 · 与${netInfo.peerName||"对方"}对弈`;
+  for(const p of [1,2]){
+    const el = devEls[p];
+    el.removeAttribute("title");
+    el.querySelector(".dn").textContent = p===mySide ? "你" : (netInfo.peerName||"对手");
+    el.classList.toggle("peer", p!==mySide);
+  }
+  newGame(netInfo.turn===2?2:1, 1);
+  active = mySide;
+  render();
+  NET.onMessage(onPeer);
+  setBar();
+  setInterval(()=>{ netSend({k:"sy", s:sigOf()}); setBar(); }, 2000);
+  window.addEventListener("load", ()=>{ if(NET.ready) NET.ready(); });   // 等对话模块等脚本都就绪再放行排队的消息
+} else {
+  newGame();
+}
+</script>
+<script>
+/* ═══ 对话：常驻，不用点开 ═══
+   窄屏：计分牌下方的对话栏，发言身份 ＝ 当前操作设备（点“黑/白”或点设备卡切换）。
+   宽屏：每张设备卡里各有一个对话框，黑方卡里发言就是黑方，白方卡同理。
+   输入框是原生 <input>，可用各自系统的输入法；选词时按回车不会误发送。
+   push(p, text) 是唯一入口——以后接入网络，收到对方的消息也走这里。 */
+const chat = (() => {
+  const views = [];
+  const hm = d => String(d.getHours()).padStart(2,"0") + ":" + String(d.getMinutes()).padStart(2,"0");
+
+  function mount(root, side){            // side：1/2 ＝ 固定身份；0 ＝ 跟随当前操作设备
+    root.innerHTML =
+      '<div class="clog" role="log" aria-live="polite"><p class="empty">落子之余，也可手谈几句</p></div>' +
+      '<div class="crow">' + (side ? "" :
+        '<div class="who"><button type="button" data-p="1" title="以黑方发言"><i class="dot b"></i>黑</button>' +
+        '<button type="button" data-p="2" title="以白方发言"><i class="dot w"></i>白</button></div>') +
+      '<input class="cin" type="text" maxlength="200" enterkeyhint="send" autocomplete="off" autocapitalize="off" spellcheck="false">' +
+      '<button class="csend" type="button">发送</button></div>';
+    const v = {root, side, log: root.querySelector(".clog"), inp: root.querySelector(".cin"),
+               who: [...root.querySelectorAll(".who button")], composing: false};
+    const from = () => side || active;
+    function send(){
+      const t = v.inp.value.trim();
+      if(!t) return;
+      push(from(), t);
+      if(NET) netSend({k:"ch", x:t});
+      v.inp.value = ""; v.inp.focus();
+    }
+    v.inp.addEventListener("compositionstart", () => v.composing = true);
+    v.inp.addEventListener("compositionend", () => v.composing = false);
+    v.inp.addEventListener("keydown", e => {
+      if(v.composing || e.isComposing || e.keyCode === 229) return;   // 输入法候选阶段：回车归输入法
+      if(e.key === "Enter"){ e.preventDefault(); send(); }
+    });
+    root.querySelector(".csend").onclick = send;
+    v.who.forEach(b => b.onclick = () => {
+      const p = +b.dataset.p;
+      if(active !== p){ Sound.select(p); active = p; render(); }
+      v.inp.focus();
+    });
+    if(side) root.onclick = e => e.stopPropagation();   // 点设备卡里的对话框，不切换“当前操作设备”
+    views.push(v);
+  }
+
+  function sync(){
+    for(const v of views){
+      v.who.forEach(b => b.classList.toggle("on", +b.dataset.p === active));
+      v.inp.placeholder = v.side ? "说点什么…" : "以" + NAME[active] + "身份发言…";
+    }
+  }
+  window.chatSync = sync;
+
+  function push(p, text){
+    const time = hm(new Date());
+    for(const v of views){
+      const row = document.createElement("div"), dot = document.createElement("i"),
+            t = document.createElement("span"), tm = document.createElement("small");
+      row.className = "ln new p" + p; row.title = NAME[p];
+      dot.className = "dot " + (p === 1 ? "b" : "w");
+      t.className = "t"; t.textContent = text;            // 只用 textContent，消息里的 HTML 不会被执行
+      tm.textContent = time;
+      row.append(dot, t, tm);
+      const em = v.log.querySelector(".empty"); if(em) em.remove();
+      v.log.append(row);
+      while(v.log.children.length > 200) v.log.firstChild.remove();
+      v.log.scrollTop = v.log.scrollHeight;
+      if((v.side || active) !== p){                       // 对方发来的：这个对话框闪一下朱红边
+        v.root.classList.remove("ping"); void v.root.offsetWidth; v.root.classList.add("ping");
+      }
+    }
+    Sound.msg(p);
+  }
+
+  mount(document.getElementById("chat"), 0);
+  for(const p of [1,2]){
+    const d = document.createElement("div");
+    d.className = "cb cchat";
+    devEls[p].append(d);
+    mount(d, p);
+  }
+  sync();
+  return {push};
+})();
+</script>
+</body>
+</html>

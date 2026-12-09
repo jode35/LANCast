@@ -1,0 +1,128 @@
+/* ── 瞬流 v16 动效层（Windows / Electron）────────────────────────────
+ * 灵感来源（GitHub 高星项目，只借鉴曲线与编排，不引入外部依赖、离线可用）：
+ *  - Anime.js（约 75k 星）：stagger 逐个错峰入场 + easeOutExpo 曲线
+ *  - Motion / Framer Motion（约 33k 星）：弹簧式按压回弹、页面 fade+slide 切换
+ *  - Animate.css（约 83k 星）：fadeInUp / zoomIn 这类命名关键帧的编排方式
+ *  - GSAP（约 26k 星）：0.2–0.6s 的短时编排、transform/opacity only（不触发重排）
+ * 原则：精致、高端、简洁。只动 transform 与 opacity；时长 120–560ms；
+ * 保留 v15 的配色（首页蓝灰 + 聊天暖色 + 工具栏 Airbnb 白/ink/Rausch），不加渐变堆砌、不加阴影堆砌。
+ * 系统开启「减少动态效果」时全部关闭（见文件末尾）。
+ */
+
+/* 曲线与时长（全站统一，别在各处另发明） */
+:root{
+  --lc-ease:cubic-bezier(.22,1,.36,1);          /* easeOutExpo 近似：快出慢收，高级感来自收尾 */
+  --lc-spring:cubic-bezier(.34,1.56,.64,1);     /* 轻弹簧：只给按压回弹和弹窗 */
+  --lc-dur:360ms;
+  --lc-dur-fast:160ms;
+}
+
+@keyframes lcFadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+@keyframes lcFadeIn{from{opacity:0}to{opacity:1}}
+@keyframes lcScaleIn{from{opacity:0;transform:scale(.96) translateY(8px)}to{opacity:1;transform:scale(1) translateY(0)}}
+@keyframes lcSlideDown{from{opacity:0;transform:translateY(-100%)}to{opacity:1;transform:translateY(0)}}
+@keyframes lcSlideUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+@keyframes lcMsgIn{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes lcToastIn{from{opacity:0;transform:translate(-50%,12px)}to{opacity:1;transform:translate(-50%,0)}}
+@keyframes lcPop{0%{opacity:0;transform:scale(.6)}70%{transform:scale(1.06)}100%{opacity:1;transform:scale(1)}}
+@keyframes lcQrIn{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:scale(1)}}
+
+/* JS（motion.js）给动态新增的元素打的入场类 */
+.lc-in{animation:lcFadeUp .38s var(--lc-ease) both}
+.lc-pop{animation:lcPop .32s var(--lc-spring) both}
+
+/* ── 首页：卡片错峰入场（延迟由 motion.js 按顺序写入 --lc-delay）── */
+#home .card,#home .statusBar{animation:lcFadeUp .56s var(--lc-ease) both;animation-delay:var(--lc-delay,0ms)}
+#home h1{animation:lcFadeIn .45s var(--lc-ease) both}
+#qr{animation:lcQrIn .5s var(--lc-ease) both}
+
+/* ── 全站按钮 / 输入：按压回弹 + 悬停轻抬 ── */
+button{transition:transform var(--lc-dur-fast) var(--lc-ease),background-color var(--lc-dur-fast),border-color var(--lc-dur-fast),color var(--lc-dur-fast),opacity var(--lc-dur-fast)}
+button:active{transform:scale(.965)}
+input,select,textarea{transition:border-color var(--lc-dur-fast),box-shadow var(--lc-dur-fast)}
+details.adv summary{transition:color var(--lc-dur-fast)}
+
+/* 已配对设备行 / 文件传输行：入场 + 悬停轻移 */
+.xf{animation:lcFadeUp .38s var(--lc-ease) both}
+.xp{transition:all .3s var(--lc-ease)}
+
+/* ── 页面切换：工具栏 / 聊天打开时整页淡入上浮 ── */
+#tools:not([hidden]){animation:lcScaleIn .38s var(--lc-spring) both}
+#chat:not([hidden]){animation:lcFadeIn .3s var(--lc-ease) both}
+
+/* 工具栏卡片：错峰入场（延迟由 motion.js 写入）+ 悬停上浮、图标轻放大 */
+.toolBtn{animation:lcFadeUp .5s var(--lc-ease) both;animation-delay:var(--lc-delay,0ms);
+  transition:transform .22s var(--lc-ease),border-color .22s}
+.toolBtn:hover{transform:translateY(-4px)}
+.toolBtn:active{transform:translateY(-1px) scale(.97)}
+.toolBtn .ic{transition:transform .25s var(--lc-spring)}
+.toolBtn:hover .ic{transform:scale(1.1)}
+#toolPanel:not([hidden]){animation:lcFadeUp .38s var(--lc-ease) both}
+
+/* ── 弹窗 / 浮层 ── */
+#modal:not([hidden]){animation:lcFadeIn .2s var(--lc-ease) both}
+#modal .box{animation:lcScaleIn .34s var(--lc-spring) both}
+#toast:not([hidden]){animation:lcToastIn .3s var(--lc-ease) both}
+#callBar:not([hidden]){animation:lcSlideDown .34s var(--lc-ease) both}
+#videoBox:not([hidden]){animation:lcScaleIn .34s var(--lc-ease) both}
+#callFull:not([hidden]){animation:lcFadeIn .3s var(--lc-ease) both}
+#avViewer{animation:lcFadeIn .25s var(--lc-ease) both}
+#mview:not([hidden]){animation:lcFadeIn .25s var(--lc-ease) both}
+
+/* ── 聊天 ── */
+.ci{transition:background-color var(--lc-dur-fast),transform .2s var(--lc-ease)}
+.ci:hover{transform:translateX(3px)}
+.cm{animation:lcMsgIn .3s var(--lc-ease) both}
+.cf{animation:lcMsgIn .3s var(--lc-ease) both}
+#chatPanel:not([hidden]){animation:lcSlideUp .3s var(--lc-ease) both}
+#chatGrid .s{transition:transform .18s var(--lc-spring),box-shadow .18s}
+#chatBadge:not([hidden]){animation:lcPop .32s var(--lc-spring) both}
+.badge{animation:lcPop .32s var(--lc-spring) both}
+#chat .ib{transition:background-color var(--lc-dur-fast),transform var(--lc-dur-fast) var(--lc-ease),color var(--lc-dur-fast)}
+#chat .ib:active{transform:scale(.92)}
+
+/* 头像 / 图片预览 */
+.pvbox img,.pvbox video{transition:transform .35s var(--lc-ease)}
+.pvbox:hover img,.pvbox:hover video{transform:scale(1.03)}
+
+/* ── 减少动态效果：系统设置优先，全部关掉 ── */
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
+
+/* ── v17 按钮分型：按角色分，严禁一种按压打天下 ─────────────────────
+ * 主钮 PRIMARY：深缩 .94 + 提亮，松手弹簧感（cubic-bezier 在 transition 上）
+ * 危险 DANGER：不缩放回弹，按下轻微左右一震（lcShake），干脆警示
+ * 图标钮 ICON（聊天 .ib、通话圆钮 .cfC）：缩得最深 .88/.90，无位移
+ * 胶囊/标签 CHIP（#chatTabs、画质等 chips）：压扁 squash（scaleY 更狠）
+ * 整行 ROW（会话 .ci、菜单 .opt、设备 .peer）：几乎不缩，横移/变淡
+ * 工具卡 CARD（.toolBtn）：上浮 + 图标放大（已在上方定义，不重复）
+ * 悬浮钮 FAB（#vidBtns、#bar）：中缩 .92 + 背景加深
+ */
+@keyframes lcShake{0%,100%{transform:translateX(0)}25%{transform:translateX(-2px)}75%{transform:translateX(2px)}}
+@keyframes lcRing{0%{transform:scale(1);opacity:.5}100%{transform:scale(1.5);opacity:0}}
+button.primary{transition:transform .18s var(--lc-spring),background-color var(--lc-dur-fast),border-color var(--lc-dur-fast),filter var(--lc-dur-fast)}
+button.primary:hover{transform:translateY(-1px);filter:brightness(1.06)}
+button.primary:active{transform:scale(.94)}
+button.danger:active{animation:lcShake .22s linear;transform:scale(.97)}
+#chat .ib.send:active{transform:scale(.85)}
+#callFull .cfC{transition:transform .18s var(--lc-spring),background-color var(--lc-dur-fast)}
+#callFull .cfC:active{transform:scale(.9)}
+#callFull .cfC.green{position:relative}
+#callFull .cfC.green::after{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid rgba(43,184,106,.7);animation:lcRing 1.6s var(--lc-ease) infinite;pointer-events:none}
+#chatTabs button{transition:transform .16s var(--lc-ease),background-color var(--lc-dur-fast),color var(--lc-dur-fast)}
+#chatTabs button:active{transform:scale(.93,.88)}
+#vidBtns button:active,#bar button:active{transform:scale(.92)}
+.ci:active{transform:translateX(3px) scale(.99)}
+#mc .opt{transition:background-color var(--lc-dur-fast),transform .16s var(--lc-ease)}
+#mc .opt:active{transform:translateX(4px)}
+.peer:active{transform:scale(.995)}
+#tools .toolsHead #toolsBack{transition:transform .16s var(--lc-ease),opacity var(--lc-dur-fast)}
+#tools .toolsHead #toolsBack:active{transform:translateX(-3px)}
+
+/* ═══ v17.2 全覆盖兜底 + Lottie ═══
+ * 任何按钮（包括互联后动态生成的）在按下时都有基础按压反馈；
+ * 前面各分型规则特异性更高，会自动盖过这条，不会冲突。 */
+button:not(:disabled):active { transform: scale(0.95); }
+#lcLottie { width: 26px; height: 26px; flex: none; margin-right: 2px; }
+#lcLottie svg { display: block; }

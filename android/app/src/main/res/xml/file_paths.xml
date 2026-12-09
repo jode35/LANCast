@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 只暴露缓存目录下的 shared/ 子目录:分享二维码图片时临时写在这里,接收方拿到的是一次性授权的只读地址 -->
+<paths>
+    <cache-path name="shared_images" path="shared/" />
+</paths>

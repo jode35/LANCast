@@ -1,0 +1,72 @@
+{
+  "name": "lancast",
+  "version": "5.0.0",
+  "description": "瞬流Pro - Android <-> Windows LAN screen mirroring and file transfer (Windows side)",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win",
+    "test": "node test/inject.test.js && node test/controller.test.js && node test/proto.test.js && node test/netutil.test.js && node test/netpath-e2e.test.js && node test/renderer-control.test.js && node test/lossless.test.js && node test/lossless-e2e.test.js && node test/chat.test.js && node test/chat-e2e.test.js && node test/relay.test.js && node test/voice.test.js && node test/video.test.js && node test/gomoku.test.js && node test/music.test.js && node test/lyrics.test.js && node test/music-e2e.test.js && node test/tools.test.js && node test/browse.test.js"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.lancast.win",
+    "productName": "瞬流Pro",
+    "files": [
+      "main.js",
+      "index.html",
+      "renderer.js",
+      "tools.js",
+      "filexfer.js",
+      "qr.js",
+      "proto.js",
+      "lossless.js",
+      "music.js",
+      "musicui.js",
+      "lyrics.js",
+      "netutil.js",
+      "chatcrypto.js",
+      "chatdata.js",
+      "chathub.js",
+      "chatui.js",
+      "preview.js",
+      "voice.js",
+      "gomoku.js",
+      "gomoku.html",
+      "gomoku-preload.js",
+      "controller.js",
+      "inject.js",
+      "inject-win.js",
+      "icon.png",
+      "node_modules/jsqr/**",
+      "node_modules/iconv-lite/**",
+      "node_modules/safer-buffer/**",
+      "!node_modules/koffi/build/koffi/{darwin,linux,freebsd,openbsd,musl}_*/**",
+      "browse.js",
+      "browseui.js",
+      "browse.css",
+      "motion.js",
+      "motion.css",
+      "lottie/lottie.min.js",
+      "lottie/radar.json",
+      "lottie/check.json"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "icon.ico"
+    },
+    "asarUnpack": [
+      "node_modules/koffi/**"
+    ]
+  },
+  "dependencies": {
+    "iconv-lite": "^0.7.3",
+    "jsqr": "^1.4.0",
+    "koffi": "^2.9.0"
+  }
+}
