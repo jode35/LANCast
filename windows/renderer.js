@@ -35,22 +35,27 @@ const LL = require('./lossless');
  * 状态以主进程广播的 fs-state 为准，各功能只订阅自己的归属状态。 */
 const FS = (() => {
   let on = false;        // 窗口当前是否全屏（主进程为准）
-  let owner = null;      // 当前归属：'chat' | 'music' | 'viewer' | 'call' | null
+  let owner = null;      // 当前归属：'chat' | 'music' | 'viewer' | 'call' | 'app'（应用基线） | null
+  let enteredWindow = false;   // 当前全屏是不是某个功能从窗口模式拉起来的：是 → 该功能退出时真关全屏；否（应用基线）→ 退出只把归属还给 'app'，窗口保持全屏
   const subs = {};
   function notify() { for (const k in subs) { try { subs[k](on && owner === k); } catch {} } }
   ipcRenderer.on('fs-state', (e, st) => {
     if (!st) return;
     if (st.ok === false) { toast('全屏失败：' + (st.error || '未知原因')); return; }
     on = !!st.on;
-    if (!on) owner = null;
+    if (!on) { owner = null; enteredWindow = false; }
+    else if (owner === null) owner = 'app';   // 全屏开着但没人认领 = 应用基线全屏（打开软件就是这个状态）
     notify();
   });
   function enter(me) {
-    if (!on) { owner = me; try { ipcRenderer.send('fs-set', true); } catch {} }
+    if (!on) { owner = me; enteredWindow = true; try { ipcRenderer.send('fs-set', true); } catch {} }
     else if (owner !== me) { owner = me; notify(); }
   }
   function exitIfMine(me) {
-    if (on && owner === me) { try { ipcRenderer.send('fs-set', false); } catch {} }
+    if (on && owner === me) {
+      if (enteredWindow) { try { ipcRenderer.send('fs-set', false); } catch {} }
+      else { owner = 'app'; notify(); }   // 基线全屏下退出功能全屏：归属还给应用，窗口保持全屏、不闪不跳
+    }
   }
   return {
     on: () => on,
@@ -557,7 +562,7 @@ function connectPair(host, port, peerPin, wantId) {
 let linkBusy = false;
 function setNetMsg(msg, err) { const e = $('#netMsg'); e.textContent = msg || ''; e.className = err ? 'err' : 'okmsg'; }
 function copyLink() {
-  try { clipboard.writeText(pairText()); setNetMsg('已复制本机的配对链接，发给另一台设备（粘贴到它的「粘贴配对链接」）。链接里含配对密钥，请只发给你信任的人；刷新二维码后旧链接失效。'); }
+  try { clipboard.writeText(pairText()); setNetMsg('已复制本机的配对链接，发给另一台设备：手机点「粘贴配对链接」，电脑粘贴到首页「链接配对」里。链接里含配对密钥，请只发给你信任的人；刷新二维码后旧链接失效。'); }
   catch (e) { setNetMsg('复制失败：' + e.message, true); }
 }
 /* 图片里认二维码（v17.11）：jsQR 多尺度轮试（原图 / 1600 / 1000 / 640 四档宽度）× 正反相，任一认出即返回 */
@@ -705,7 +710,7 @@ function onIncoming(sock) {
     clearTimeout(hs);
     let j; try { j = JSON.parse(pl.toString('utf8')); } catch { s.close('协议错误'); return; }
     const hello = proto.readHello(j, s.nonce, myPin);
-    if (!hello) { s.sendJson(T.REJECT, { reason: '配对已失效，请重新配对（扫码或匹配码）' }); setTimeout(() => s.close('配对已失效'), 1500); return; }
+    if (!hello) { s.sendJson(T.REJECT, { reason: '配对已失效，请重新配对（扫码或链接配对）' }); setTimeout(() => s.close('配对已失效'), 1500); return; }
     s.peerVer = hello.peerVer; s.peerId = hello.peerId; s.peerCaps = hello.peerCaps; s.clientNonce = hello.clientNonce;
     s.ctlReq = hello.ctlReq;               // pull：对方请求控制本机（要本人同意）
     s.canControl = hello.ctlGrant;         // push：对方允许本机控制它
@@ -783,7 +788,8 @@ function connectToHost(host, port, pin, mode, opt = {}) {
     s.onClose = r => fail(new Error(r));
     s.onPacket = (t, f, pts, pl) => {
       if (t === T.CHALLENGE) {
-        const j = JSON.parse(pl.toString('utf8')); ch = j; s.peerName = j.name; s.peerPlatform = j.platform; s.peerId = j.id || ''; s.peerCaps = proto.parseCaps(j.caps);
+        let j; try { j = JSON.parse(pl.toString('utf8')); } catch { fail(new Error('对方发来的握手数据损坏')); return; }
+        ch = j; s.peerName = j.name; s.peerPlatform = j.platform; s.peerId = j.id || ''; s.peerCaps = proto.parseCaps(j.caps);
         s.sendJson(T.HELLO, proto.buildHello({ name: myName, id: myId, mode, pin, nonce: j.nonce, ctl: opt.ctl, cn }));
       } else if (t === T.ACCEPT) {
         let a = {}; try { a = JSON.parse(pl.toString('utf8')); } catch {}
@@ -806,13 +812,76 @@ function connectToHost(host, port, pin, mode, opt = {}) {
 
 const Relay = (() => {
   let ctl = null, alive = false, retryMs = 3000, pingTimer = null, stopped = true;
-  const cfg = () => ({ on: LS.get('relayOn', '0') === '1', host: (LS.get('relayHost', '') || '').trim(), port: Number(LS.get('relayPort', '47802')) || 47802, secret: LS.get('relaySecret', '') || '' });
+  const cfg = () => ({ on: LS.get('relayOn', '0') === '1', host: (LS.get('relayHost', '') || '').trim(), port: Number(LS.get('relayPort', '47802')) || 47802, secret: (LS.get('relaySecret', '') || '').trim() });
   const keyFor = id => { const s = cfg().secret; return s ? crypto.createHmac('sha256', s).update(String(id)).digest('hex') : ''; };
   function start() { stop(); const c = cfg(); if (!c.on || !c.host) return; stopped = false; openCtl(); }
-  function stop() { stopped = true; if (pingTimer) { clearInterval(pingTimer); pingTimer = null; } if (ctl) { try { ctl.destroy(); } catch {} ctl = null; } alive = false; }
+  function stop() { stopped = true; if (pingTimer) { clearInterval(pingTimer); pingTimer = null; } if (ctl) { try { ctl.destroy ? ctl.destroy() : ctl.close(); } catch {} ctl = null; } alive = false; }
+
+  /* ── WebSocket 中继（Cloudflare 版）：地址填 wss://… 或 relay.zgnbxcad.cv 时走这里，
+   * 协议与 TCP 版一致（文本帧 JSON 控制 + 二进制帧字节流）。数据通道包装成 Duplex，
+   * Session/文件互传代码一行不用改。 ── */
+  const isWs = h => /^wss?:\/\//i.test(h) || h.toLowerCase() === 'relay.zgnbxcad.cv';
+  const wsUrl = h => h.toLowerCase() === 'relay.zgnbxcad.cv' ? 'wss://relay.zgnbxcad.cv/ws' : h;
+  function wsSock() {
+    const { Duplex } = require('stream');
+    const d = new Duplex({
+      read() {},
+      write(chunk, enc, cb) {
+        const ws = d._ws;
+        if (!ws || ws.readyState !== 1) { cb(new Error('中继已断开')); return; }
+        let off = 0;
+        const step = () => {
+          if (ws.readyState !== 1) { cb(new Error('中继已断开')); return; }
+          if (ws.bufferedAmount > 4 * 1024 * 1024) { setTimeout(step, 10); return; }  // 背压
+          const n = Math.min(chunk.length - off, 65536);
+          try { ws.send(chunk.subarray(off, off + n)); } catch (e) { cb(e); return; }
+          off += n;
+          if (off < chunk.length) step(); else cb();
+        };
+        step();
+      },
+    });
+    d.remoteAddress = '1.1.1.1';            // 非局域网 → Session 用 15 秒心跳超时
+    d.setNoDelay = () => {};
+    const origDestroy = d.destroy.bind(d);
+    d.destroy = err => { try { if (d._ws) d._ws.close(); } catch {} return origDestroy(err); };
+    return d;
+  }
+  function wsOpen(url, onText, sock, onDead) {
+    const ws = new WebSocket(url);
+    ws.binaryType = 'arraybuffer';
+    ws.onmessage = e => {
+      if (typeof e.data === 'string') onText(e.data);
+      else if (sock) sock.push(Buffer.from(e.data));
+    };
+    ws.onclose = () => { if (sock) sock.push(null); onDead && onDead(); };
+    ws.onerror = () => {};
+    return ws;
+  }
+  function openCtlWs(c) {
+    let dead = false;
+    const ws = wsOpen(wsUrl(c.host), text => {
+      let j; try { j = JSON.parse(text); } catch { return; }
+      if (j.a === 'ok') {
+        alive = true; retryMs = 3000;
+        setStatus('中继已连接：不在同一网络也能互联');
+        if (pingTimer) clearInterval(pingTimer);
+        pingTimer = setInterval(() => { try { ws.send('{"a":"ping"}'); } catch {} }, 25000);
+      } else if (j.a === 'dial' && j.tok) openData(String(j.tok));
+      else if (j.a === 'err') setStatus('中继登记失败：' + (j.msg || ''), true);
+    }, null, () => {
+      if (dead) return; dead = true;
+      if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
+      alive = false; if (ctl === ws) ctl = null;
+      if (!stopped) { retryMs = Math.min(retryMs * 2, 30000); setTimeout(openCtl, retryMs); }
+    });
+    ctl = ws;
+    ws.onopen = () => { try { ws.send(JSON.stringify({ a: 'reg', id: myId, k: keyFor(myId) })); } catch {} };
+  }
   function openCtl() {
     if (stopped) return;
     const c = cfg();
+    if (isWs(c.host)) { openCtlWs(c); return; }
     const sock = net.connect({ host: c.host, port: c.port });
     ctl = sock;
     let buf = Buffer.alloc(0);
@@ -842,6 +911,13 @@ const Relay = (() => {
   }
   function openData(tok) {
     const c = cfg();
+    if (isWs(c.host)) {
+      const sock = wsSock();
+      const ws = wsOpen(wsUrl(c.host), () => {}, sock, null);
+      sock._ws = ws;
+      ws.onopen = () => { try { ws.send(JSON.stringify({ a: 'data', tok })); } catch {} onIncoming(sock); };
+      return;
+    }
     const sock = net.connect({ host: c.host, port: c.port });
     sock.on('connect', () => { try { sock.write(JSON.stringify({ a: 'data', tok }) + '\n', () => onIncoming(sock)); } catch {} });
     sock.on('error', () => {});
@@ -850,6 +926,20 @@ const Relay = (() => {
     return new Promise((resolve, reject) => {
       const c = cfg();
       if (!c.on || !c.host) { reject(new Error('未配置中继')); return; }
+      if (isWs(c.host)) {
+        const sock = wsSock();
+        let done = false;
+        const to = setTimeout(() => fin(new Error('中继连接超时')), timeoutMs);
+        function fin(e, s2) { if (done) return; done = true; clearTimeout(to); if (e) { try { sock.destroy(); } catch {} reject(e); } else resolve(s2); }
+        const ws = wsOpen(wsUrl(c.host), text => {
+          let j; try { j = JSON.parse(text); } catch { return; }
+          if (j.a === 'ok') fin(null, sock);
+          else if (j.a === 'err') fin(new Error('中继：' + (j.msg || '对方不在线')));
+        }, sock, () => fin(new Error('中继已断开')));
+        sock._ws = ws;
+        ws.onopen = () => { try { ws.send(JSON.stringify({ a: 'want', id: peerId, k: keyFor(peerId) })); } catch (e) { fin(e); } };
+        return;
+      }
       const sock = net.connect({ host: c.host, port: c.port });
       let buf = Buffer.alloc(0), done = false;
       const to = setTimeout(() => fin(new Error('中继连接超时')), timeoutMs);
@@ -1197,6 +1287,9 @@ class Viewer {
     this.statTimer = setInterval(() => this.updateStats(), 1000);
   }
   onPacket(t, f, pts, pl) {
+    try { this._onPacket(t, f, pts, pl); } catch (e) { console.warn('viewer packet', t, e && e.message); if (t === T.VCONFIG) this.stop('对方发来的投屏参数无法解析'); }   // 单个坏包不能把整条连接的收包循环打断
+  }
+  _onPacket(t, f, pts, pl) {
     switch (t) {
       case T.VCONFIG: this.cfg = JSON.parse(pl.toString('utf8')); V.px = V.py = 0; if (this.cfg.codec === 'lossless') this.initLossless(); else { this.llOff(); this.initDecoder(); } break;
       case T.VFRAME: this.bytes += pl.length; if (this.ll) this.feedLossless(f & 1, pl); else this.feed(f & 1, pts, pl); break;
@@ -1596,11 +1689,15 @@ kbd.addEventListener('compositionend', e => {
 });
 
 /* ───────────────────────── 主页 ───────────────────────── */
+let peersSig = null;
 function renderPeers() {
   const now = Date.now(); for (const [k, p] of peers) if (now - p.seen > 6000) peers.delete(k);
-  const box = $('#peers'); box.innerHTML = '';
   const list = pairedDevices();
-  if (!list.length) { box.innerHTML = '<div class="empty">还没有配对的设备。手机：打开瞬流Pro，点「扫码配对」扫描左边的二维码；电脑：在另一台电脑的瞬流Pro里用「匹配码」配对。</div>'; return; }
+  const sig = list.map(p => [p.id, p.name, p.platform, p.ip, p.port, p.pin, p.online ? p.via : '', peerBio(p.id), peerAvatarHash(p.id), window.CH ? window.CH.unread(p.id) : 0].join('|')).join('~');
+  if (sig === peersSig) return;   // 显示内容没变就不重建 DOM（原来每 1.5 秒全拆重建，深色按钮一直闪）
+  peersSig = sig;
+  const box = $('#peers'); box.innerHTML = '';
+  if (!list.length) { box.innerHTML = '<div class="empty">还没有配对的设备。手机：打开瞬流Pro，点「扫描设备二维码」扫描左边的二维码；也可以把配对链接发给对方粘贴配对（手机、电脑都一样）。</div>'; return; }
   for (const p of list) {
     const d = document.createElement('div'); d.className = 'peer';
     d.innerHTML = '<span class="pav"></span><div class="nm"><b></b><span class="muted"></span><div class="pbio" hidden></div></div>';
@@ -1632,7 +1729,7 @@ async function peerAction(p) {
   connect(p.ip, p.port, p.pin, 'push', { ctl });
 }
 async function unpair(p) {
-  const r = await ask('取消配对', '确定取消与「' + p.name + '」的配对吗？之后需要重新配对（手机扫码 / 电脑匹配码）才能再连接。', { buttons: ['取消配对', '保留'] });
+  const r = await ask('取消配对', '确定取消与「' + p.name + '」的配对吗？之后需要重新配对（扫码或链接配对）才能再连接。', { buttons: ['取消配对', '保留'] });
   if (r.i === 0) { forgetPair(p.id); try { if (window.CH) window.CH.forget(p.id); } catch {} renderPeers(); }
 }
 function syncQuality() {                                // 第四档「极致无损」：显示说明；分辨率上限在该模式下无效（永远原生）

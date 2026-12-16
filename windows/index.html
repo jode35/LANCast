@@ -20,7 +20,7 @@ button.danger{border-color:var(--warn);color:var(--warn)}
 input,select{border:1px solid var(--line);background:#fff;border-radius:6px;padding:6px 10px}
 [hidden]{display:none!important}
 
-#home{max-width:1240px;margin:0 auto;padding:22px 24px 32px;display:flex;flex-direction:column;gap:18px}
+#home{padding:22px 24px 32px;display:flex;flex-direction:column;gap:18px}   /* 不再限宽居中：全屏下左右铺满，只留 24px 标准边距（苹果 8pt 网格，用户点名铺满） */
 #home h1{margin:0;-webkit-app-region:drag;font-size:22px;font-weight:650;letter-spacing:.01em;display:flex;align-items:center;gap:10px}
 #home h1 small{font-size:13px;font-weight:400;color:var(--muted);margin-left:4px;flex:1}
 #home h1 button{flex:0 0 auto;width:108px;height:36px;padding:0;font-size:14px;display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:8px}   /* 顶栏两个按钮固定同一尺寸，内容居中 */
@@ -346,7 +346,7 @@ body.vfull #vidSelf{right:12px;bottom:12px}
  * 主色 Rausch #ff385c 只用在工具数 pill 上；分区标题 22px/500、工具名 14px/500；
  * 卡片圆角 14px、白底 + 1px 细边、无阴影；网格间距 16px、分区间隔 24px。
  * 电脑端只有 24 个工具（无损视频只有安卓端），不要写成 25 个。 */
-#tools{max-width:1240px;margin:0 auto;padding:24px 24px 32px;background:#ffffff;color:#222222}
+#tools{position:fixed;inset:0;overflow-y:auto;z-index:55;padding:24px max(24px,calc(50% - 620px)) 32px;background:#ffffff;color:#222222}
 #tools .toolsHead{display:flex;align-items:center;gap:16px}
 #tools .toolsHead #toolsBack{font-size:15px;font-weight:500;color:#222222;background:none;border:none;padding:0;cursor:pointer}
 #tools .toolsHead h2{margin:0;font-size:22px;font-weight:500;color:#222222;letter-spacing:-.44px}
@@ -427,13 +427,47 @@ html,body{background:#F6FAFC}
 #home #qr{border-color:#E6EEF4;border-radius:8px}
 #home #netMsg,#home #imgMsg{color:var(--ok)}
 #home a{color:#3B6B7F}
+
+/* ── 录屏（与手机端同一套：工具栏深色大卡片入口 + 苹果式分组设置）── */
+#tools .recFeat{display:flex;align-items:center;gap:14px;width:100%;text-align:left;background:#161C22;border:0;border-radius:16px;padding:18px;margin:14px 0 6px;cursor:pointer}
+#tools .recFeat .rfDot{flex:none;width:38px;height:38px;border-radius:50%;background:#FF3B30;display:flex;align-items:center;justify-content:center}
+#tools .recFeat .rfDot i{width:12px;height:12px;border-radius:50%;background:#fff;display:block}
+#tools .recFeat .rfTx{flex:1;min-width:0}
+#tools .recFeat .rfTx b{display:block;color:#fff;font-size:18px;font-weight:600}
+#tools .recFeat .rfTx span{display:block;color:#B2BEC8;font-size:12px;margin-top:3px}
+#tools .recFeat .rfGo{color:#96A0AA;font-size:22px}
+#recorder{position:fixed;inset:0;overflow:auto;background:#F2F2F7;z-index:60;padding:0 0 40px}
+#recorder .recHead{display:flex;align-items:center;gap:6px;padding:14px 16px 4px}
+#recorder .recHead button{background:transparent;border:0;font-size:15px;color:#0E1A24;cursor:pointer;padding:6px 8px}
+#recorder .recHead h2{font-size:20px;color:#0E1A24;margin:0}
+#recorder .recBody{max-width:560px;margin:10px auto 0;padding:0 16px}
+#recorder .recCard{background:#fff;border-radius:14px;overflow:hidden}
+#recorder .recCard + .recCard{margin-top:14px}
+#recorder .recRow{display:flex;align-items:center;gap:8px;padding:13px 16px;font-size:15px;color:#0E1A24}
+#recorder .recRow + .recRow{border-top:1px solid #EEF0F3}
+#recorder .recRow .tag{font-size:11px;color:#66788A}
+#recorder .recRow .sp{flex:1}
+#recorder .recRow .chk{color:#FF3B30;font-weight:700;font-size:16px}
+#recorder .recResRow{cursor:pointer}
+#recorder .recSeg{display:flex;background:#EEF0F3;border-radius:9px;padding:2px}
+#recorder .recSeg button{border:0;background:transparent;padding:5px 16px;font-size:13px;font-weight:700;color:#66788A;border-radius:7px;cursor:pointer}
+#recorder .recSeg button.on{background:#fff;color:#0E1A24;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+#recorder .recSw{width:46px;height:28px;accent-color:#34C759;cursor:pointer}
+#recorder .recBtnWrap{display:flex;justify-content:center;margin-top:32px}
+#recorder #recBtn{width:76px;height:76px;border-radius:50%;border:3px solid #FF3B30;background:transparent;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+#recorder #recBtnInner{width:54px;height:54px;border-radius:50%;background:#FF3B30;transition:all .15s}
+#recorder #recBtn.on #recBtnInner{width:30px;height:30px;border-radius:6px}
+#recorder #recBtn.busy{opacity:.55;pointer-events:none}
+#recorder .recState{text-align:center;color:#66788A;font-size:12px;margin-top:12px}
+#recorder .recNote{text-align:center;color:#66788A;font-size:11px;margin-top:6px}
+#recorder .recOpen{display:none;margin:10px auto 0;background:#fff;border:1px solid #E6EEF4;color:#0E1A24;border-radius:9px;padding:7px 14px;font-size:13px;cursor:pointer}
 </style>
 <link rel="stylesheet" href="browse.css">
 <link rel="stylesheet" href="motion.css">
 </head>
 <body>
 <div id="home">
-  <h1>瞬流Pro<small>安卓 / Windows 局域网 · 虚拟局域网互相投屏 · 文件互传 · 安全聊天</small><button id="openChat" class="primary" title="与已配对的设备端到端加密聊天"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>聊天<span id="chatBadge" hidden></span></button><button id="openTools" class="primary" title="打开工具栏：图片、配色、文本、画板等 25 个小工具"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>工具栏</button><span class="winCtl"><button id="winMin" title="最小化"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12 H19"/></svg></button><button id="winMax" title="最大化 / 还原"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="1"/></svg></button><button id="winClose" title="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6 L18 18 M18 6 L6 18"/></svg></button></span></h1>
+  <h1>瞬流Pro<small>安卓 / Windows 局域网 · 虚拟局域网互相投屏 · 文件互传 · 安全聊天</small><button id="openChat" class="primary" title="与已配对的设备端到端加密聊天"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>聊天<span id="chatBadge" hidden></span></button><button id="openTools" class="primary" title="打开工具栏：图片、配色、文本、画板等 24 个小工具"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>工具栏</button><span class="winCtl"><button id="winMin" title="最小化"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12 H19"/></svg></button><button id="winMax" title="最大化 / 还原"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="1"/></svg></button><button id="winClose" title="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6 L18 18 M18 6 L6 18"/></svg></button></span></h1>
 
   <div class="pairRow">
     <div class="card">
@@ -519,12 +553,12 @@ html,body{background:#F6FAFC}
       <div class="row"><label for="relayOn">启用</label>
         <label style="flex:1;color:inherit"><input id="relayOn" type="checkbox"> 直连不通时，经中继跨网络连接</label></div>
       <div class="row"><label for="relayHost">服务器</label>
-        <input id="relayHost" type="text" placeholder="中继服务器地址，如 relay.example.com" style="flex:1"></div>
+        <input id="relayHost" type="text" placeholder="中继地址，如 wss://relay.example.com/ws" style="flex:1"></div>
       <div class="row"><label for="relayPort">端口</label>
         <input id="relayPort" type="text" placeholder="47802" style="flex:1"></div>
       <div class="row"><label for="relaySecret">密钥</label>
         <input id="relaySecret" type="text" placeholder="与中继服务器一致（可留空）" style="flex:1"></div>
-      <div class="hint">两台设备填同一个中继地址和密钥。局域网/虚拟局域网直连优先，连不上才走中继；中继只转发拼合连接，看不到内容（会话由配对密钥认证）。中继服务器程序是软件包里的 relay/lancast-relay.js，可部署在任意有公网地址的机器上。</div>
+      <div class="hint">两台设备填同一个中继地址和密钥。局域网/虚拟局域网直连优先，连不上才走中继；中继只转发拼合连接，看不到内容（会话由配对密钥认证）。地址填 wss:// 开头走 WebSocket 中继（国内可达，端口不用填）；填普通域名/IP+端口走 TCP 中继（软件包 relay/lancast-relay.js）。</div>
     </div>
     <div class="card" id="qualSec">
       <h2>画质与音频</h2>
@@ -602,11 +636,34 @@ html,body{background:#F6FAFC}
 <div id="tools" hidden>
   <div class="toolsHead"><button id="toolsBack">← 返回</button><h2>工具栏</h2><span class="tbCount">24 个小工具</span></div>
   <div class="tbNote">全部离线可用（短网址、视图解析、网页源码除外，要联网）</div>
+  <button id="recFeat" class="recFeat"><span class="rfDot"><i></i></span><span class="rfTx"><b>录屏</b><span>屏幕录制 · 全屏 / 选区 · 默认 1080p 60帧 · 带悬浮按钮</span></span><span class="rfGo">›</span></button>
   <div id="toolCats"></div>
   <div id="toolPanel" hidden></div>
 </div>
 
 
+
+
+<div id="recorder" hidden>
+  <div class="recHead"><button id="recBack">← 返回</button><h2>录屏</h2></div>
+  <div class="recBody">
+    <div class="recCard" id="recResCard">
+      <div class="recRow recResRow" data-res="720"><span>流畅 · 720p</span><span class="sp"></span><span class="chk" hidden>✓</span></div>
+      <div class="recRow recResRow" data-res="1080"><span>高清 · 1080p</span><span class="tag">默认</span><span class="sp"></span><span class="chk" hidden>✓</span></div>
+      <div class="recRow recResRow" data-res="1440"><span>超清 · 1440p</span><span class="sp"></span><span class="chk" hidden>✓</span></div>
+      <div class="recRow recResRow" data-res="2160"><span>原画 · 4K</span><span class="tag">最高</span><span class="sp"></span><span class="chk" hidden>✓</span></div>
+    </div>
+    <div class="recCard">
+      <div class="recRow"><span>录制范围</span><span class="tag">选区：开录时在屏幕上拖框</span><span class="sp"></span><span class="recSeg"><button id="recScopeFull">全屏</button><button id="recScopeArea">选区</button></span></div>
+      <div class="recRow"><span>帧率</span><span class="sp"></span><span class="recSeg"><button id="recSeg30">30</button><button id="recSeg60">60</button></span></div>
+      <div class="recRow"><span>悬浮按钮</span><span class="tag">录制时在屏幕上显示控制球</span><span class="sp"></span><input type="checkbox" id="recFloatTgl" class="recSw"></div>
+    </div>
+    <div class="recBtnWrap"><button id="recBtn" title="开始 / 停止录制"><span id="recBtnInner"></span></button></div>
+    <div class="recState" id="recState">点圆钮开始录制</div>
+    <div style="text-align:center"><button class="recOpen" id="recOpen">打开所在文件夹</button></div>
+    <div class="recNote">录完自动存到「视频 / LANCast」· 带系统声音（无麦克风）</div>
+  </div>
+</div>
 
 <div id="browsePage" class="browse-page" hidden>
   <div class="bw-top">
@@ -648,6 +705,7 @@ html,body{background:#F6FAFC}
 <script src="qr.js"></script>
 <script src="renderer.js"></script>
 <script src="tools.js"></script>
+<script src="recorder.js"></script>
 <script src="filexfer.js"></script>
 <script src="chatdata.js"></script>
 <script src="chatui.js"></script>
@@ -656,6 +714,7 @@ html,body{background:#F6FAFC}
 <script src="musicui.js"></script>
 <script src="lottie/lottie.min.js"></script>
 <script src="motion.js"></script>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="lgRefract" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="0.008 0.012" numOctaves="1" seed="7" result="n"/><feGaussianBlur in="n" stdDeviation="2" result="nb"/><feDisplacementMap in="SourceGraphic" in2="nb" scale="14" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
 <div id="toast" hidden></div>
 </body>
 </html>

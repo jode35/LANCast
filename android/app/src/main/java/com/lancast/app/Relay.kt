@@ -19,7 +19,7 @@ object Relay {
     fun enabled(): Boolean = Link.prefs.getBoolean("relay_on", false)
     fun host(): String = Link.prefs.getString("relay_host", "")?.trim() ?: ""
     fun port(): Int = (Link.prefs.getString("relay_port", "47802") ?: "47802").toIntOrNull() ?: 47802
-    fun secret(): String = Link.prefs.getString("relay_secret", "") ?: ""
+    fun secret(): String = (Link.prefs.getString("relay_secret", "") ?: "").trim()
     fun configured(): Boolean = enabled() && host().isNotEmpty()
 
     private fun keyFor(id: String): String {
@@ -28,6 +28,7 @@ object Relay {
     }
 
     @Volatile private var ctl: Socket? = null
+    @Volatile private var ctlWs: okhttp3.WebSocket? = null
     @Volatile private var loopOn = false
     @Volatile private var errMsg: String? = null
 
@@ -42,6 +43,8 @@ object Relay {
         errMsg = null
         try { ctl?.close() } catch (ignored: Exception) { }
         ctl = null
+        try { ctlWs?.close(1000, "restart") } catch (ignored: Exception) { }
+        ctlWs = null
         if (configured() && !loopOn) start()
     }
 
@@ -49,6 +52,22 @@ object Relay {
         var backoff = 3000L
         while (true) {
             if (!configured()) { loopOn = false; return }
+            if (WsRelay.isWs(host())) {
+                val t0 = System.currentTimeMillis()
+                val fatal = try {
+                    WsRelay.ctlLoop(
+                        WsRelay.url(host()),
+                        JSONObject().put("a", "reg").put("id", Link.id).put("k", keyFor(Link.id)).toString(),
+                        onDial = { tok -> openData(tok) },
+                        register = { ctlWs = it }
+                    )
+                } catch (e: Exception) { false }
+                if (fatal) { errMsg = "中继拒绝登记（密钥不对）"; loopOn = false; return }
+                if (System.currentTimeMillis() - t0 > 60_000) backoff = 3000L   // 稳定连过一分钟再断，退避从头算
+                try { Thread.sleep(backoff) } catch (ignored: InterruptedException) { }
+                backoff = minOf(backoff * 2, 30_000L)
+                continue
+            }
             try {
                 val s = Socket()
                 s.tcpNoDelay = true
@@ -115,6 +134,7 @@ object Relay {
 
     /** 中继说「有人找你」：新开一条数据连接交给会话入口，和局域网直连进来的连接一样处理 */
     private fun openData(tok: String) {
+        if (WsRelay.isWs(host())) { WsRelay.openData(WsRelay.url(host()), tok); return }
         thread(name = "relay-data", isDaemon = true) {
             try {
                 val s = Socket()
@@ -130,6 +150,7 @@ object Relay {
 
     /** 发起方：向中继要人，成功返回已拼接好的 socket（流位置正好在会话字节流开头） */
     fun dial(peerId: String, timeoutMs: Int = 25000): Socket {
+        if (WsRelay.isWs(host())) return WsRelay.dial(WsRelay.url(host()), peerId, keyFor(peerId), timeoutMs)
         val s = Socket()
         s.tcpNoDelay = true
         s.connect(InetSocketAddress(host(), port()), 8000)
@@ -168,5 +189,171 @@ object Relay {
         return try {
             Session.connectOver(dial(peerId), pin, mode, name, ctl, extra)
         } catch (e: Exception) { null }
+    }
+}
+
+/**
+ * WebSocket 中继传输（Cloudflare 版）：地址填 wss://… 时走这里，协议与 TCP 版一致
+ * （文本帧 JSON 控制消息 + 二进制帧字节流）。用项目已有的 OkHttp，不新增依赖。
+ * 数据通道包装成 Socket 子类，Session/文件互传的代码一行不用改。
+ */
+object WsRelay {
+    private val client = okhttp3.OkHttpClient.Builder()
+        .pingInterval(25, java.util.concurrent.TimeUnit.SECONDS)
+        .build()
+
+    fun isWs(host: String): Boolean =
+        host.startsWith("wss://", true) || host.startsWith("ws://", true) || host.equals("relay.zgnbxcad.cv", true)
+
+    fun url(host: String): String =
+        if (host.equals("relay.zgnbxcad.cv", true)) "wss://relay.zgnbxcad.cv/ws" else host
+
+    /** 一条已拼接（或待拼接）的数据通道，伪装成 Socket */
+    class WsSocket : Socket() {
+        @Volatile var ws: okhttp3.WebSocket? = null
+        @Volatile private var closedFlag = false
+        @Volatile var soTimeoutMs = 0
+        private val queue = java.util.concurrent.LinkedBlockingQueue<ByteArray>()
+        private var cur: ByteArray? = null
+        private var curPos = 0
+        private val eof = ByteArray(0)
+
+        fun feed(bytes: ByteArray) { if (!closedFlag) queue.offer(bytes) }
+        fun feedEof() { queue.offer(eof) }
+
+        private val input = object : InputStream() {
+            override fun read(): Int {
+                val b = ByteArray(1)
+                val n = read(b, 0, 1)
+                return if (n < 0) -1 else b[0].toInt() and 0xFF
+            }
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (len == 0) return 0
+                while (cur == null || curPos >= cur!!.size) {
+                    val chunk = if (soTimeoutMs > 0) {
+                        queue.poll(soTimeoutMs.toLong(), java.util.concurrent.TimeUnit.MILLISECONDS)
+                            ?: throw java.net.SocketTimeoutException("read timed out")
+                    } else queue.take()
+                    if (chunk.isEmpty()) { queue.offer(eof); return -1 }
+                    cur = chunk; curPos = 0
+                }
+                val n = minOf(len, cur!!.size - curPos)
+                System.arraycopy(cur!!, curPos, b, off, n)
+                curPos += n
+                return n
+            }
+        }
+
+        private val output = object : java.io.OutputStream() {
+            override fun write(b: Int) { write(byteArrayOf(b.toByte()), 0, 1) }
+            override fun write(b: ByteArray, off: Int, len: Int) {
+                val w = ws ?: throw IOException("中继已断开")
+                var p = off; var left = len
+                while (left > 0) {
+                    // 背压：OkHttp 发送队列太深就等一等，别把内存吃光（文件互传会猛写）
+                    while (w.queueSize() > 4L * 1024 * 1024 && !closedFlag) Thread.sleep(10)
+                    if (closedFlag) throw IOException("中继已断开")
+                    val n = minOf(left, 64 * 1024)
+                    val ok = w.send(okio.ByteString.of(b, p, n))
+                    if (!ok) throw IOException("中继已断开")
+                    p += n; left -= n
+                }
+            }
+            override fun flush() { }
+        }
+
+        override fun getInputStream(): InputStream = input
+        override fun getOutputStream(): java.io.OutputStream = output
+        override fun setSoTimeout(timeout: Int) { soTimeoutMs = timeout }
+        override fun getSoTimeout(): Int = soTimeoutMs
+        override fun setTcpNoDelay(on: Boolean) { }
+        override fun setKeepAlive(on: Boolean) { }
+        override fun setSendBufferSize(size: Int) { }
+        // 非局域网地址 → Session 用 15 秒心跳超时（中继抖动容忍），而不是局域网的 6 秒
+        override fun getRemoteSocketAddress(): java.net.SocketAddress =
+            InetSocketAddress(java.net.InetAddress.getByName("1.1.1.1"), 443)
+        override fun isClosed(): Boolean = closedFlag
+        override fun close() {
+            if (closedFlag) return
+            closedFlag = true
+            feedEof()
+            try { ws?.close(1000, "bye") } catch (ignored: Exception) { }
+        }
+    }
+
+    private fun open(url: String, onText: (String) -> Unit, sock: WsSocket?, onDead: () -> Unit): okhttp3.WebSocket {
+        val req = okhttp3.Request.Builder().url(url).build()
+        return client.newWebSocket(req, object : okhttp3.WebSocketListener() {
+            override fun onMessage(webSocket: okhttp3.WebSocket, text: String) { onText(text) }
+            override fun onMessage(webSocket: okhttp3.WebSocket, bytes: okio.ByteString) { sock?.feed(bytes.toByteArray()) }
+            override fun onClosed(webSocket: okhttp3.WebSocket, code: Int, reason: String) { sock?.feedEof(); onDead() }
+            override fun onFailure(webSocket: okhttp3.WebSocket, t: Throwable, response: okhttp3.Response?) { sock?.feedEof(); onDead() }
+        })
+    }
+
+    /** 控制连接：登记 + 收 dial。阻塞到断开/致命错误为止（在 Relay 的循环线程里调用）。
+     *  返回 true = 致命错误（密钥错），不要自动重连；false = 普通断开，按退避重连。 */
+    fun ctlLoop(url: String, regJson: String, onDial: (String) -> Unit, register: (okhttp3.WebSocket?) -> Unit): Boolean {
+        val latch = java.util.concurrent.CountDownLatch(1)
+        @Volatile var fatal = false
+        @Volatile var registered = false
+        val ws = open(url, onText = { text ->
+            val j = try { JSONObject(text) } catch (e: Exception) { null }
+            when (j?.optString("a")) {
+                "ok" -> registered = true
+                "dial" -> { val tok = j.optString("tok"); if (tok.isNotEmpty()) onDial(tok) }
+                "err" -> { fatal = true; latch.countDown() }
+            }
+        }, sock = null, onDead = { latch.countDown() })
+        register(ws)
+        ws.send(regJson)
+        // 保活：25 秒发一次 ping 文本帧（OkHttp 协议层 ping 之外再加一道，顺带探活）
+        val pinger = thread(name = "relay-ws-ping", isDaemon = true) {
+            while (latch.count > 0) {
+                try { Thread.sleep(25_000) } catch (ignored: InterruptedException) { break }
+                if (latch.count == 0L) break
+                try { ws.send("{\"a\":\"ping\"}") } catch (ignored: Exception) { break }
+            }
+        }
+        latch.await()
+        pinger.interrupt()
+        register(null)
+        try { ws.close(1000, "bye") } catch (ignored: Exception) { }
+        return fatal
+    }
+
+    /** 数据通道（被找方）：连上、发 data，交给会话入口 */
+    fun openData(url: String, tok: String) {
+        val sock = WsSocket()
+        val ws = open(url, onText = { }, sock = sock, onDead = { })
+        sock.ws = ws
+        ws.send(JSONObject().put("a", "data").put("tok", tok).toString())
+        Link.onRelaySocket(sock)
+    }
+
+    /** 发起方：发 want，等 ok 后返回已拼接的 socket */
+    fun dial(url: String, peerId: String, key: String, timeoutMs: Int): Socket {
+        val sock = WsSocket()
+        val latch = java.util.concurrent.CountDownLatch(1)
+        @Volatile var err: String? = null
+        @Volatile var okFlag = false
+        val ws = open(url, onText = { text ->
+            val j = try { JSONObject(text) } catch (e: Exception) { null }
+            when (j?.optString("a")) {
+                "ok" -> { okFlag = true; latch.countDown() }
+                "err" -> { err = j.optString("msg", "对方不在线"); latch.countDown() }
+            }
+        }, sock = sock, onDead = { latch.countDown() })
+        sock.ws = ws
+        ws.send(JSONObject().put("a", "want").put("id", peerId).put("k", key).toString())
+        if (!latch.await(timeoutMs.toLong(), java.util.concurrent.TimeUnit.MILLISECONDS)) {
+            try { ws.close(1000, "timeout") } catch (ignored: Exception) { }
+            throw IOException("中继超时（对方可能不在线）")
+        }
+        if (!okFlag) {
+            try { ws.close(1000, "err") } catch (ignored: Exception) { }
+            throw IOException("中继：" + (err ?: "对方不在线"))
+        }
+        return sock
     }
 }
