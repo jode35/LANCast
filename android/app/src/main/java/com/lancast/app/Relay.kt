@@ -1,5 +1,6 @@
 package com.lancast.app
 
+import okio.ByteString.Companion.toByteString
 import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.IOException
@@ -254,7 +255,7 @@ object WsRelay {
                     while (w.queueSize() > 4L * 1024 * 1024 && !closedFlag) Thread.sleep(10)
                     if (closedFlag) throw IOException("中继已断开")
                     val n = minOf(left, 64 * 1024)
-                    val ok = w.send(okio.ByteString.of(b, p, n))
+                    val ok = w.send(b.toByteString(p, n))
                     if (!ok) throw IOException("中继已断开")
                     p += n; left -= n
                 }
@@ -295,14 +296,13 @@ object WsRelay {
      *  返回 true = 致命错误（密钥错），不要自动重连；false = 普通断开，按退避重连。 */
     fun ctlLoop(url: String, regJson: String, onDial: (String) -> Unit, register: (okhttp3.WebSocket?) -> Unit): Boolean {
         val latch = java.util.concurrent.CountDownLatch(1)
-        @Volatile var fatal = false
-        @Volatile var registered = false
+        val fatalRef = java.util.concurrent.atomic.AtomicBoolean(false)
         val ws = open(url, onText = { text ->
             val j = try { JSONObject(text) } catch (e: Exception) { null }
             when (j?.optString("a")) {
-                "ok" -> registered = true
+                "ok" -> { }
                 "dial" -> { val tok = j.optString("tok"); if (tok.isNotEmpty()) onDial(tok) }
-                "err" -> { fatal = true; latch.countDown() }
+                "err" -> { fatalRef.set(true); latch.countDown() }
             }
         }, sock = null, onDead = { latch.countDown() })
         register(ws)
@@ -319,7 +319,7 @@ object WsRelay {
         pinger.interrupt()
         register(null)
         try { ws.close(1000, "bye") } catch (ignored: Exception) { }
-        return fatal
+        return fatalRef.get()
     }
 
     /** 数据通道（被找方）：连上、发 data，交给会话入口 */
@@ -335,13 +335,13 @@ object WsRelay {
     fun dial(url: String, peerId: String, key: String, timeoutMs: Int): Socket {
         val sock = WsSocket()
         val latch = java.util.concurrent.CountDownLatch(1)
-        @Volatile var err: String? = null
-        @Volatile var okFlag = false
+        val errRef = java.util.concurrent.atomic.AtomicReference<String?>(null)
+        val okRef = java.util.concurrent.atomic.AtomicBoolean(false)
         val ws = open(url, onText = { text ->
             val j = try { JSONObject(text) } catch (e: Exception) { null }
             when (j?.optString("a")) {
-                "ok" -> { okFlag = true; latch.countDown() }
-                "err" -> { err = j.optString("msg", "对方不在线"); latch.countDown() }
+                "ok" -> { okRef.set(true); latch.countDown() }
+                "err" -> { errRef.set(j.optString("msg", "对方不在线")); latch.countDown() }
             }
         }, sock = sock, onDead = { latch.countDown() })
         sock.ws = ws
@@ -350,9 +350,9 @@ object WsRelay {
             try { ws.close(1000, "timeout") } catch (ignored: Exception) { }
             throw IOException("中继超时（对方可能不在线）")
         }
-        if (!okFlag) {
+        if (!okRef.get()) {
             try { ws.close(1000, "err") } catch (ignored: Exception) { }
-            throw IOException("中继：" + (err ?: "对方不在线"))
+            throw IOException("中继：" + (errRef.get() ?: "对方不在线"))
         }
         return sock
     }
